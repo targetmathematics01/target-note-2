@@ -1,0 +1,45 @@
+name: target_note_app
+description: "Target Note — Cross-platform GoodNotes-style Note, Geometry & Math/Text OCR App (Android, Windows, macOS)."
+publish_to: 'none'
+version: 2.1.11+16
+
+environment:
+  sdk: ^3.11.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_math_fork: ^0.7.4
+  provider: ^6.1.5+1
+  uuid: ^4.5.3
+  http: ^1.6.0
+  crypto: ^3.0.7
+  archive: ^4.0.9
+  image: ^4.8.0
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo.png
+    - LICENSE
+    - THIRD_PARTY_NOTICES.md
+    - MODEL-TERMS.md
+    - licenses/
+  fonts:
+    - family: Pyidaungsu
+      fonts:
+        - asset: assets/fonts/Pyidaungsu.ttf
+        - asset: assets/fonts/Pyidaungsu-Bold.ttf
+          weight: 700
+    - family: NotoSansMyanmar
+      fonts:
+        - asset: assets/fonts/NotoSansMyanmar-Regular.ttf
+        - asset: assets/fonts/NotoSansMyanmar-Bold.ttf
+          weight: 700

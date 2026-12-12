@@ -1,0 +1,18 @@
+TargetMathematics Page OCR Burmese handwriting adapter
+
+TargetMathematics trained the included Page OCR adapter on a subset of the Burmese
+Handwritten Sentence Dataset (BHSD) by Ah Maung Oo, DatarrX, and its
+handwriting contributors. The adapter contains newly trained weights.
+The current adapter also tunes the vision encoder on those handwriting lines
+with synthetic pen width and skew variations.
+The source handwriting images are not packaged with the app.
+
+Dataset: https://huggingface.co/datasets/DatarrX/Burmese-Handwritten-Sentence-Dataset
+Dataset license: https://creativecommons.org/licenses/by/4.0/
+
+The dataset examples were cropped into lines and augmented with synthetic
+pen-width and skew variations during training.
+
+The adapter requires the pndaza/surya-ocr-burmese-8bit-MLX base model.
+See Surya-LICENSE.txt for the terms that apply to the base model and its
+derivatives.

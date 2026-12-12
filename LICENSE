@@ -1,0 +1,49 @@
+Target Note 2 Proprietary License
+Copyright (c) 2026 TargetMathematics. All rights reserved.
+
+1. Scope
+These terms cover the original Target Note 2 application code, documentation,
+branding and artwork owned by TargetMathematics. Third-party and separately
+licensed material is governed by its own terms, as described in section 5.
+
+2. Permission to use the app
+TargetMathematics grants you a nonexclusive, nontransferable permission
+to install and run official, unmodified Target Note 2 releases without charge
+on devices you own or manage. This includes personal, educational, classroom
+and internal professional use. You may keep backup copies for those purposes.
+You may share links to official downloads. You retain your rights in your own
+notes, lessons, drawings and documents. This license does not limit how you
+use or share your own original material.
+
+3. Source and redistribution
+The public source is available for inspection. You may view and fork it as
+permitted by the terms of the hosting platform. Unless TargetMathematics
+gives prior written permission, no further rights to modify, build derivative
+products from, redistribute, sublicense, sell, rent or rebrand the covered
+software or its source are granted. Keep copyright and license notices intact.
+This license does not restrict rights that applicable law makes mandatory.
+
+4. Branding
+No trademark rights are granted. Do not present an unofficial build as an
+official release, remove or replace the developer branding, or use the name
+or logos to imply sponsorship or endorsement. Accurate attribution, references
+and demonstrations of the official app are permitted.
+
+5. Separately licensed components
+The applicable third-party licenses govern their respective components and
+prevail over any conflicting restriction above. See THIRD_PARTY_NOTICES.md.
+For any use or distribution of Surya models or derivatives, the accompanying
+modified OpenRAIL-M license in licenses/Surya-LICENSE.txt is incorporated
+here. You must comply with its section 5 and Attachment A use restrictions,
+as well as its distribution, attribution and share-alike provisions, including
+those applying to model output. See MODEL-TERMS.md. These model terms apply
+only to the material they cover.
+
+6. Responsibility
+The software is provided as is, without warranties to the extent permitted
+by law. Verify OCR and mathematical results and keep independent backups.
+To the extent permitted by applicable law, TargetMathematics is not liable
+for indirect or consequential loss arising from use of the software.
+
+For permissions, contact TargetMathematics through the official project
+at https://github.com/targetmathematics01/target-note-2.

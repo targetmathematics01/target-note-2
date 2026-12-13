@@ -293,8 +293,9 @@ enum PlatformFilesChannel {
           for i in min(start,doc.pageCount)..<min(doc.pageCount, start+maxPages) {
             guard let page = doc.page(at: i) else { continue }
             let box = page.bounds(for: .mediaBox)
-            let scale = width / box.width
-            let size = NSSize(width: width, height: box.height * scale)
+            guard box.width>0, box.height>0 else { continue }
+            let scale = min(width / box.width, 4096 / box.height)
+            let size = NSSize(width: max(1,box.width * scale), height: max(1,box.height * scale))
             guard let rep = NSBitmapImageRep(
               bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
               bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,

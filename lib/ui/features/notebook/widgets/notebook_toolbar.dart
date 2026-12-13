@@ -41,6 +41,7 @@ class NotebookToolbar extends StatelessWidget {
                 if (box.maxWidth < 1110) {
                   final showStatus = box.maxWidth >= 620;
                   final retryInTitle = !showStatus && vm.saveFailed;
+                  final recoverInTitle = !showStatus && vm.recoveryPending;
                   return Row(
                     children: [
                       _leading(vm, compact: true),
@@ -48,11 +49,15 @@ class NotebookToolbar extends StatelessWidget {
                       const SizedBox(width: 4),
                       Expanded(
                         child: InkWell(
-                          onTap: retryInTitle
+                          onTap: retryInTitle || recoverInTitle
                               ? vm.saveNow
                               : () => _promptRename(context, vm),
                           child: Text(
-                            retryInTitle ? 'Retry save' : vm.document.title,
+                            retryInTitle
+                                ? 'Retry save'
+                                : recoverInTitle
+                                ? 'Save recovered'
+                                : vm.document.title,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
@@ -496,19 +501,26 @@ class _SaveStatus extends StatelessWidget {
     builder: (context, _) => _body(context),
   );
   Widget _body(BuildContext context) {
-    final attention = vm.autoSync.enabled && vm.autoSync.failed;
+    final linked = vm.autoSync.linkedId;
+    final localOnly =
+        vm.autoSync.enabled && linked != null && linked != vm.document.id;
+    final attention = !localOnly && vm.autoSync.enabled && vm.autoSync.failed;
     final saving = vm.isAutoSaving;
     final failed = !saving && vm.saveFailed;
     final label = saving
         ? 'Saving...'
         : failed
         ? 'Retry save'
-        : attention
-        ? vm.autoSync.conflicts.isEmpty
-              ? 'Sync issue'
-              : 'Review sync'
+        : vm.recoveryPending
+        ? 'Save recovered'
+        : vm.splineCount > 0
+        ? 'Draft'
+        : localOnly
+        ? 'Saved locally'
+        : vm.autoSync.enabled
+        ? vm.autoSync.stateLabel
         : 'Saved';
-    final color = saving
+    final color = saving || (!failed && vm.recoveryPending)
         ? const Color(0xFFFBBF24)
         : failed || attention
         ? const Color(0xFFFF818B)
@@ -521,9 +533,9 @@ class _SaveStatus extends StatelessWidget {
         color: Colors.white10,
         borderRadius: BorderRadius.circular(13),
         child: InkWell(
-          onTap: failed
+          onTap: failed || vm.recoveryPending
               ? vm.saveNow
-              : attention
+              : vm.autoSync.enabled
               ? () => showAutoSync(context, vm)
               : null,
           borderRadius: BorderRadius.circular(13),

@@ -2,19 +2,27 @@
 
 Official builds use [the public feed](https://raw.githubusercontent.com/targetmathematics01/target-note-2-downloads/main/update.json). Checks run at launch by default. When a newer build is available, Update opens its details and Later dismisses the message for this session. Turn off Check at launch and press Save & check to keep only manual checks. Use File & settings → Check for updates… or the application menu on macOS. Save & check stores the supplied URL. Check at launch is optional. Clearing the URL and saving disables checks. An available release adds a badge to the menu.
 
+## Recovery
+
+The installer opens only after a local checkpoint succeeds. On desktop, look in Documents/TargetNoteV2/Updates/Rollback for a ZIP of the running application and the Notebooks folder. Keep the current notes when changing app versions. When the app still launches, use Roll back to previous version. The app verifies the latest earlier archive or offers the pinned 2.1.11 desktop package. Quit the app before replacing it. Disconnect Auto Sync before opening 2.1.11 because it predates backup review.
+
+Android recovery uses a separate APK built from the v2.1.11 tag with build 24, the same package ID and key, and automatic sync startup disabled. Keep the recovery APK outside the app. It can be installed directly through Android if the main app cannot start. Do not uninstall the existing app. Normal update checks continue to require a higher build number.
+
+To regenerate the recovery APK, run bash scripts/build_android_recovery.sh with the original signing configuration, then pin the new SHA-256 in update_rollback.dart or set TARGET_NOTE_RECOVERY_SHA256 in the environment when running scripts/build_android.sh for the matching Android build. Verify the signing certificate and package with apksigner and aapt. Include the recovery APK separately with its matching release. Keep rollback pins and build numbers aligned for later releases.
+
 ## Release steps for the maintainer
 
-1. Increment the numeric build and set the release version in pubspec.yaml and the constants in lib/data/services/update_service.dart. Keep both values synchronized. The current build is 16. An update must use a larger integer.
+1. Increment the numeric build and set the release version in pubspec.yaml and the constants in lib/data/services/update_service.dart. Keep both values synchronized. Build 23 is the 2.1.15 release. Build 24 is reserved for Android recovery. Use build 25 or later for the next regular release.
 2. To preconfigure a feed for new installations, set TARGET_NOTE_UPDATE_URL to the trusted HTTPS URL of update.json before invoking the build scripts. Never include credentials in this URL. A saved custom URL or explicit opt-out takes priority. Empty placeholders from builds before 16 migrate once to the official feed.
 3. Build, sign and test the final packages. Keep the existing Android app ID and keystore. macOS public distribution needs an appropriate Developer ID and notarization. Build and test Windows separately.
-4. Place the final installers in dist and generate the manifest with the actual filenames. This example reproduces the current local manifest.
+4. Place the final installers in dist and generate the manifest with the actual filenames. This example reproduces the 2.1.15 release manifest. Substitute the new version and verified filenames when publishing.
 
 ~~~sh
 python3 scripts/release_manifest.py \
-  --macos dist/Target-Note-2.1.11-16-arm64.dmg \
-  --android dist/Target-Note-2.1.11-16-Android.apk \
-  --windows dist/Target-Note-2.1.11-16-Windows-x64.zip \
-  --base-url https://github.com/targetmathematics01/target-note-2-downloads/releases/download/v2.1.11/ \
+  --macos dist/Target-Note-2.1.15-23-arm64.dmg \
+  --android dist/Target-Note-2.1.15-23-Android.apk \
+  --windows dist/Target-Note-2.1.15-23-Windows-x64.zip \
+  --base-url https://github.com/targetmathematics01/target-note-2-downloads/releases/download/v2.1.15/ \
   --notes "Full Screen beside the sidebar switch, movable toolbar editor and selection menus, Lasso on the main toolbar, stable paper and zoom, eight resize handles, proportional corners, clear rotation controls, Move alignment guides and page-level Auto Sync with conflict review."
 ~~~
 

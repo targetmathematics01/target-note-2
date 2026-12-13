@@ -1,5 +1,11 @@
 part of 'notebook_sync.dart';
 
+String pageFingerprint(NotePage page) {
+  final data = page.toJson();
+  if (page.edgeToEdge) data.remove('pageSize');
+  return sha256.convert(utf8.encode(jsonEncode(data))).toString();
+}
+
 /// Only fingerprints and ordering are persisted, never a second notebook.
 class _PageIndex {
   _PageIndex(this.title, this.folder, this.pages);
@@ -7,14 +13,8 @@ class _PageIndex {
   final Map<String, String> pages;
 
   factory _PageIndex.of(NotebookDocument doc) {
-    String fingerprint(NotePage page) {
-      final data = page.toJson();
-      if (page.edgeToEdge) data.remove('pageSize');
-      return sha256.convert(utf8.encode(jsonEncode(data))).toString();
-    }
-
     return _PageIndex(doc.title, doc.folderTag, {
-      for (final page in doc.pages) page.id: fingerprint(page),
+      for (final page in doc.pages) page.id: pageFingerprint(page),
     });
   }
 
@@ -33,12 +33,17 @@ class _PageIndex {
 class SyncConflict {
   const SyncConflict._(
     this.local,
-    this.remote,
+    this._remote,
     this.pageIds,
     this.localHash,
-    this.remoteHash,
-  );
-  final NotebookDocument local, remote;
+    this.remoteHash, {
+    this.recovery = false,
+  });
+  final bool recovery;
+  final NotebookDocument local;
+  final NotebookDocument? _remote;
+  bool get missingRemote => _remote == null;
+  NotebookDocument get remote => _remote!;
   final List<String> pageIds;
   final String localHash, remoteHash;
 }

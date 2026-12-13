@@ -258,10 +258,14 @@ class _NoteImageLayerState extends State<NoteImageLayer> {
               },
             ),
             IconButton(
-              tooltip: 'Crop Diagram',
+              tooltip: el.graph == null ? 'Crop Diagram' : 'Edit graph',
               constraints: const BoxConstraints(minWidth: 30, minHeight: 28),
               padding: EdgeInsets.zero,
-              icon: const Icon(Icons.crop, size: 15, color: Color(0xFF38BDF8)),
+              icon: Icon(
+                el.graph == null ? Icons.crop : Icons.show_chart,
+                size: 15,
+                color: Color(0xFF38BDF8),
+              ),
               onPressed: () => widget.onCropRequested(el),
             ),
             IconButton(

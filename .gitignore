@@ -65,3 +65,6 @@ app.*.map.json
 **/signing.properties
 **/key.properties
 **/local.properties
+
+/android/app/libs/tesseract4android-*.aar
+/android/app/src/main/assets/tessdata/

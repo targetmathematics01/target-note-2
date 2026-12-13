@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'platform_file_service.dart';
 
+part 'update_rollback.dart';
+
 class ReleaseInfo {
   const ReleaseInfo(
     this.version,
@@ -19,8 +21,8 @@ class ReleaseInfo {
 }
 
 class UpdateService {
-  static const version = '2.1.11';
-  static const build = 16;
+  static const version = '2.1.15';
+  static const build = 23;
   static const defaultFeed = String.fromEnvironment(
     'TARGET_NOTE_UPDATE_URL',
     defaultValue:

@@ -53,6 +53,7 @@ class NoteImageElement {
     required this.id,
     required this.rect,
     required this.imageBase64,
+    this.graph,
     this.rotation = 0.0,
     this.opacity = 1.0,
     this.locked = false,
@@ -62,6 +63,7 @@ class NoteImageElement {
   final String id;
   final Rect rect;
   final String imageBase64;
+  final Map<String, dynamic>? graph;
   final double rotation;
   final double opacity;
   final bool locked;
@@ -73,6 +75,7 @@ class NoteImageElement {
     String? id,
     Rect? rect,
     String? imageBase64,
+    Map<String, dynamic>? graph,
     double? rotation,
     double? opacity,
     bool? locked,
@@ -82,6 +85,7 @@ class NoteImageElement {
       id: id ?? this.id,
       rect: rect ?? this.rect,
       imageBase64: imageBase64 ?? this.imageBase64,
+      graph: graph ?? this.graph,
       rotation: rotation ?? this.rotation,
       opacity: opacity ?? this.opacity,
       locked: locked ?? this.locked,
@@ -124,6 +128,7 @@ class NoteImageElement {
     'id': id,
     'rect': <double>[rect.left, rect.top, rect.width, rect.height],
     'imageBase64': imageBase64,
+    if (graph != null) 'graph': graph,
     'rotation': rotation,
     'opacity': opacity,
     'locked': locked,
@@ -147,6 +152,7 @@ class NoteImageElement {
         (r[3] as num).toDouble(),
       ),
       imageBase64: json['imageBase64'] as String? ?? '',
+      graph: json['graph'] as Map<String, dynamic>?,
       rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
       opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
       locked: json['locked'] as bool? ?? false,

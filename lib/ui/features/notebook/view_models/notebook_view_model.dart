@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import 'package:crypto/crypto.dart';
 
 import '../../../../data/services/update_service.dart';
+import '../../../../data/services/local_protection.dart';
 import '../../../../data/services/app_preferences_service.dart';
 import '../../../../data/services/note_storage_service.dart';
 import '../../../../data/services/notebook_sync.dart';
@@ -25,6 +26,7 @@ import '../../../../domain/use_cases/auto_shape_recognizer.dart';
 import '../../../../domain/use_cases/compass_arc_builder.dart';
 import '../../../../domain/use_cases/coordinate_axes_builder.dart';
 import '../../../../domain/use_cases/eraser_engine.dart';
+import '../../../../domain/use_cases/ink_match.dart';
 import '../../../../domain/use_cases/function_plotter.dart';
 import '../../../../domain/use_cases/highlighter_engine.dart';
 import '../../../../domain/use_cases/lasso_engine.dart';
@@ -37,12 +39,21 @@ import '../toolbar_tool.dart';
 import 'laser_controller.dart';
 
 part 'notebook_studio.dart';
+part 'ink_search.dart';
 part 'notebook_shapes.dart';
 part 'notebook_move.dart';
 part 'notebook_view_model_actions.dart';
 part 'notebook_view_model_elements.dart';
 part 'notebook_view_model_gestures.dart';
 part 'notebook_view_model_io_ocr.dart';
+
+typedef _Edit = ({
+  NotePage page,
+  List<NotePage>? document,
+  int index,
+  Set<String>? affected,
+  String? focus,
+});
 
 class NotebookViewModel extends ChangeNotifier {
   NotebookViewModel({
@@ -57,6 +68,18 @@ class NotebookViewModel extends ChangeNotifier {
     _document = _createDefaultDocument();
   }
 
+  LocalProtection? protection;
+  Future<void> startProtection({bool initial = true}) async {
+    final dir = await _storage.rootDirectory();
+    if (_closed) return;
+    final manager = protection = LocalProtection(_storage, dir);
+    _storage.onCommitted = manager.schedule;
+    manager.addListener(() {
+      if (manager.error != null && !_closed) setStatus(manager.error);
+    });
+    if (initial) unawaited(manager.all());
+  }
+
   final NoteStorageService _storage;
   final PlatformFileService _files;
   final OcrService _ocr;
@@ -69,11 +92,30 @@ class NotebookViewModel extends ChangeNotifier {
         !_closed &&
         !isDrawing &&
         !canvasContact &&
+        !_openingNotebook &&
         !isAutoSaving &&
         !saveFailed &&
         splineCount == 0 &&
         recording == null,
     onReceived: _receivedNotebook,
+    readTools: () => {
+      'toolbarTools': _toolbarTools.map((tool) => tool.name).toList(),
+      'favoritePens': _favoritePenPresets.map((p) => p.toJson()).toList(),
+      'savedColors': _savedColors,
+    },
+    ensureToolsSaved: () => _writePreferences(requiredForSync: true),
+    applyTools: (settings) async {
+      _toolbarTools = ToolbarTool.restore(settings['toolbarTools']);
+      _favoritePenPresets = (settings['favoritePens'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(PenFavoritePreset.fromJson)
+          .toList();
+      _savedColors = List<int>.unmodifiable(
+        (settings['savedColors'] as List).cast<int>(),
+      );
+      _notify();
+      await _writePreferences(requiredForSync: true);
+    },
   );
 
   Future<void> _receivedNotebook(NotebookDocument incoming) async {
@@ -97,13 +139,30 @@ class NotebookViewModel extends ChangeNotifier {
         pages[index] = pages[index].copyWith(pageSize: currentPage.pageSize);
         incoming = incoming.copyWith(pages: pages);
       }
+      final incomingById = {for (final page in incoming.pages) page.id: page};
+      final unchanged = <String>{};
+      final tracked = {
+        for (final edit in [..._undo, ..._redo])
+          if (edit.document == null) edit.page.id,
+      };
+      for (final page in _document.pages.where((p) => tracked.contains(p.id))) {
+        final next = incomingById[page.id];
+        if (next != null && pageFingerprint(page) == pageFingerprint(next)) {
+          unchanged.add(page.id);
+        }
+      }
+      // A whole-book snapshot must never replay another device's pages.
+      for (final history in [_undo, _redo]) {
+        history.removeWhere(
+          (step) => step.document != null || !unchanged.contains(step.page.id),
+        );
+      }
       _document = incoming;
+      _journalBase = incoming;
       _currentPageIndex = index < 0
           ? fallback.clamp(0, incoming.pages.length - 1)
           : index;
       clearSelection(notify: false);
-      _undo.clear();
-      _redo.clear();
       final remaining = incoming.pages.map((p) => p.id).toSet();
       _pageBoundaryKeys.removeWhere((id, _) => !remaining.contains(id));
       _notify();
@@ -158,8 +217,8 @@ class NotebookViewModel extends ChangeNotifier {
   int _currentPageIndex = 0;
 
   // Immutable snapshots share unchanged page, stroke and image objects.
-  final _undo = <(List<NotePage>, int)>[];
-  final _redo = <(List<NotePage>, int)>[];
+  final _undo = <_Edit>[];
+  final _redo = <_Edit>[];
 
   // Decoded annotation image cache & RepaintBoundary keys keyed by pageId
   final Map<String, ui.Image?> _annotationCache = <String, ui.Image?>{};
@@ -272,10 +331,10 @@ class NotebookViewModel extends ChangeNotifier {
   final laser = LaserController();
 
   // OCR settings & status
-  OcrRecognitionChoice _ocrChoice = OcrRecognitionChoice.mathOnly;
-  OcrEngineChoice _ocrEngine = Platform.isAndroid
-      ? OcrEngineChoice.lanDesktopBridge
-      : OcrEngineChoice.bundledOffline;
+  OcrRecognitionChoice _ocrChoice = Platform.isAndroid
+      ? OcrRecognitionChoice.textOnly
+      : OcrRecognitionChoice.mathOnly;
+  OcrEngineChoice _ocrEngine = OcrEngineChoice.bundledOffline;
   String _geminiApiKey = '';
   String _lanBridgeUrl = 'http://192.168.1.10:8787';
   String _localLanIp = '127.0.0.1';
@@ -283,6 +342,23 @@ class NotebookViewModel extends ChangeNotifier {
   bool _isAutoSaving = false;
   String? _statusMessage;
   Timer? _saveDebounce;
+  Timer? _saveDeadline;
+  NotebookDocument? _journalBase;
+  bool _autoWriteInFlight = false;
+  bool get recoveryPending => _storage.recoverySource(_document.id) != null;
+
+  void _showRecovery() {
+    final source = _storage.recoverySource(_document.id);
+    if (_storage.recoveryBlocked(_document.id)) {
+      saveFailed = true;
+      _statusMessage =
+          'Recovered from $source. Free storage and tap Retry save. Sync paused.';
+    } else {
+      _statusMessage = source == null
+          ? 'Recovered notebook. Review the latest file in Auto Sync.'
+          : 'Recovered from $source. Save to keep it. Sync paused until review.';
+    }
+  }
 
   // Favorite Pen Presets (4 one-tap slots) & Custom Saved Math Stamps
   List<PenFavoritePreset> _favoritePenPresets = _defaultFavoritePens();
@@ -413,15 +489,16 @@ class NotebookViewModel extends ChangeNotifier {
   int? get lanBridgePort => _ocr.activeLanPort;
   String get lanBridgeDisplayUrl =>
       'http://$_localLanIp:${lanBridgePort ?? 8787}';
-  bool get hasLocalOfflineOcr => _ocr.locateOfflineRuntime() != null;
+  bool get hasLocalOfflineOcr =>
+      Platform.isAndroid || _ocr.locateOfflineRuntime() != null;
   bool get isBusy => _isBusy;
   bool get isAutoSaving => _isAutoSaving;
   String? get statusMessage => _statusMessage;
   List<PenFavoritePreset> get favoritePenPresets => _favoritePenPresets;
   List<NoteStampItem> get customStamps => _customStamps;
 
-  bool get canUndo => _undo.isNotEmpty || splineCount > 0;
-  bool get canRedo => _redo.isNotEmpty && splineCount == 0;
+  bool get canUndo => _historyIndex(_undo) >= 0 || splineCount > 0;
+  bool get canRedo => _historyIndex(_redo) >= 0 && splineCount == 0;
 
   static const List<int> inkPalette = PaperInk.presets;
   List<int> _savedColors = const [];
@@ -463,6 +540,13 @@ class NotebookViewModel extends ChangeNotifier {
   Future<void> initialize() async {
     try {
       final Map<String, dynamic> savedPrefs = await _prefs.load();
+      final views = savedPrefs['notebookViews'];
+      if (views is Map<String, dynamic>) {
+        for (final e in views.entries) {
+          final value = e.value;
+          if (value is Map<String, dynamic>) _views[e.key] = value;
+        }
+      }
       _savedColors = List<int>.unmodifiable(
         (savedPrefs['savedColors'] as List? ?? [])
             .whereType<int>()
@@ -549,18 +633,25 @@ class NotebookViewModel extends ChangeNotifier {
       _savedNotebooks = await _storage.listNotebooks();
       if (_closed) return;
       if (_savedNotebooks.isNotEmpty) {
-        _document = await _storage.load(_savedNotebooks.first.id);
-        if (_savedNotebooks.first.recovered) {
-          _statusMessage = 'Recovered from backup. Save to restore.';
-        }
-        _currentPageIndex = 0;
+        final last = _savedNotebooks.firstWhere(
+          (n) => n.id == savedPrefs['lastNotebook'],
+          orElse: () => _savedNotebooks.first,
+        );
+        _document = await _storage.load(last.id);
+        if (last.recovered || recoveryPending) _showRecovery();
+        _restoreView();
         await _syncCurrentPageAnnotation();
       } else {
         if (darkMode) _document = _createDefaultDocument();
         await _storage.save(_document);
         _savedNotebooks = await _storage.listNotebooks();
       }
-      if (!_closed) await autoSync.initialize();
+      if (!_closed) {
+        _journalBase = _document;
+        _canSaveView = true;
+        _rememberView();
+        await autoSync.initialize();
+      }
     } on Object catch (e) {
       saveFailed = true;
       _statusMessage = 'Storage init notice: $e';
@@ -568,9 +659,94 @@ class NotebookViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  final _views = <String, Map<String, dynamic>>{};
+  Timer? _viewTimer;
+  bool _canSaveView = false;
+  ({double scale, Offset center})? _pendingView;
+
+  ({double scale, Offset center})? takeViewport() {
+    final view = _pendingView;
+    _pendingView = null;
+    return view;
+  }
+
+  void _restoreView() {
+    _pendingView = null;
+    _currentPageIndex = 0;
+    final v = _views[_document.id];
+    if (v == null) return;
+    final index = _document.pages.indexWhere((page) => page.id == v['page']);
+    if (index < 0) return;
+    _currentPageIndex = index;
+    _pageViewMode = PageViewMode.values.firstWhere(
+      (mode) => mode.name == v['mode'],
+      orElse: () => PageViewMode.singlePage,
+    );
+    final z = v['scale'], x = v['x'], y = v['y'];
+    if (z is num &&
+        z.isFinite &&
+        z >= .01 &&
+        z <= 4 &&
+        x is num &&
+        x.isFinite &&
+        x.abs() < 1e8 &&
+        y is num &&
+        y.isFinite &&
+        y.abs() < 1e8) {
+      if (!_zoomLocked) _zoomScale = z.toDouble();
+      _pendingView = (
+        scale: _zoomScale,
+        center: Offset(x.toDouble(), y.toDouble()),
+      );
+    }
+  }
+
+  // Store the scene centre relative to the current sheet, independent of
+  // window size and of pages inserted above it on another device.
+  void recordViewport(double scale, Offset center, {required bool fit}) =>
+      _rememberView(scale: scale, center: center, fit: fit);
+
+  void _rememberView({double? scale, Offset? center, bool fit = false}) {
+    if (!_canSaveView || _closed) return;
+    final v = _views[_document.id];
+    if (scale == null &&
+        v?['page'] == currentPage.id &&
+        v?['mode'] == _pageViewMode.name) {
+      return;
+    }
+    _views[_document.id] = {
+      'page': currentPage.id,
+      'mode': _pageViewMode.name,
+      if (!fit && center != null && scale != null) ...{
+        'scale': scale,
+        'x': center.dx,
+        'y': center.dy,
+      },
+    };
+    _viewTimer?.cancel();
+    _viewTimer = Timer(
+      const Duration(milliseconds: 400),
+      () => unawaited(saveView()),
+    );
+  }
+
+  Future<void> saveView() async {
+    if (!_canSaveView || _closed) return;
+    _viewTimer?.cancel();
+    _viewTimer = null;
+    await _writePreferences();
+  }
+
   void _persistPreferences() {
-    unawaited(
-      _prefs.save(<String, dynamic>{
+    unawaited(_writePreferences());
+    if (autoSync.syncTools) autoSync.schedule();
+  }
+
+  Future<void> _writePreferences({bool requiredForSync = false}) async {
+    try {
+      await _prefs.save(<String, dynamic>{
+        'notebookViews': Map.of(_views),
+        'lastNotebook': _document.id,
         'savedColors': _savedColors,
         'hasMoveTool': true,
         'hasLassoPin': true,
@@ -589,8 +765,34 @@ class NotebookViewModel extends ChangeNotifier {
         'customStamps': _customStamps
             .map((NoteStampItem s) => s.toJson())
             .toList(),
-      }),
-    );
+      });
+    } catch (e) {
+      if (!_closed) {
+        setStatus('Settings could not be saved. Check storage and retry.');
+      }
+      if (requiredForSync) rethrow;
+    }
+  }
+
+  Future<Directory> get localLibrary => _storage.rootDirectory();
+  Future<Directory> prepareUpdate() async {
+    if (recording != null || canvasContact || isDrawing) {
+      throw StateError('Stop recording and finish drawing first.');
+    }
+    if (!await _flush(manual: true)) {
+      throw StateError('Save your notebook before updating.');
+    }
+    await autoSync.flush();
+    final saved = _revision;
+    final checkpoint = await UpdateRollback.checkpoint(await localLibrary);
+    if (saved != _revision ||
+        isAutoSaving ||
+        saveFailed ||
+        isDrawing ||
+        splineCount > 0) {
+      throw StateError('The notebook changed. Save before updating.');
+    }
+    return checkpoint;
   }
 
   String updateFeed = UpdateService.defaultFeed;
@@ -657,12 +859,17 @@ class NotebookViewModel extends ChangeNotifier {
   bool _closed = false;
   bool saveFailed = false;
   int _revision = 0;
+  bool _openingNotebook = false;
   int _cacheRevision = 0;
   Future<String?> Function(String title)? resolveConflict;
   Future<bool> Function(String title)? confirmDelete;
   Future<(int, int)?> Function(String title, int count)? chooseRange;
   Future<String?> Function()? chooseOrientation;
-  void _rememberDocument() => _pushUndoSnapshot();
+  void _rememberDocument() {
+    if (splineCount >= 2) finishSpline();
+    _pushUndoSnapshot(structural: true);
+  }
+
   void _resetDocumentState() {
     reference = null;
     inkLayer = 'Ink';
@@ -671,11 +878,12 @@ class NotebookViewModel extends ChangeNotifier {
     _undo.clear();
     _redo.clear();
     _pageBoundaryKeys.clear();
-    _saveDebounce?.cancel();
+    _cancelSaveTimers();
+    _journalBase = _document;
     _revision++;
     _isAutoSaving = false;
     saveFailed = false;
-    _currentPageIndex = 0;
+    _restoreView();
     requestFitPage();
   }
 
@@ -719,10 +927,37 @@ class NotebookViewModel extends ChangeNotifier {
     }
   }
 
-  void _pushUndoSnapshot() {
-    _undo.add((_document.pages, currentPageIndex));
+  int _historyIndex(List<_Edit> steps) {
+    for (int i = steps.length - 1; i >= 0; i--) {
+      final step = steps[i];
+      if (step.document == null) {
+        if (step.page.id == currentPage.id) return i;
+      } else {
+        // A structural action is undone from the page it selected. Switching
+        // back to an unchanged page should expose that page's own ink.
+        if (i == steps.length - 1 && step.focus == currentPage.id) return i;
+        if (step.affected?.contains(currentPage.id) ?? true) return -1;
+      }
+    }
+    return -1;
+  }
+
+  _Edit _snapshot(bool structural, {Set<String>? affected, String? focus}) => (
+    focus: focus,
+    affected: affected,
+    page: currentPage,
+    document: structural ? _document.pages : null,
+    index: currentPageIndex,
+  );
+
+  void _pushUndoSnapshot({bool structural = false}) {
+    _undo.add(_snapshot(structural));
     if (_undo.length > 60) _undo.removeAt(0);
-    _redo.clear();
+    if (structural || _redo.any((step) => step.document != null)) {
+      _redo.clear();
+    } else {
+      _redo.removeWhere((step) => step.page.id == currentPage.id);
+    }
   }
 
   void _replaceCurrentPage(NotePage updated, {bool recordUndo = false}) {
@@ -740,23 +975,96 @@ class NotebookViewModel extends ChangeNotifier {
   }
 
   void _scheduleAutoSave() {
+    // Complete the structural snapshot once, after the mutation. Shared
+    // immutable pages can keep their own earlier undo/redo entries.
+    final step = _undo.lastOrNull;
+    if (step != null && step.document != null && step.affected == null) {
+      final old = {for (final page in step.document!) page.id: page};
+      final affected = <String>{};
+      for (final page in _document.pages) {
+        if (!identical(old.remove(page.id), page)) affected.add(page.id);
+      }
+      affected.addAll(old.keys);
+      _undo.last = (
+        page: step.page,
+        document: step.document,
+        index: step.index,
+        affected: affected,
+        focus: currentPage.id,
+      );
+    }
     _revision++;
     _isAutoSaving = true;
-    _saveDebounce?.cancel();
-    _saveDebounce = Timer(const Duration(milliseconds: 320), () {
-      unawaited(_flush());
-    });
+    final before = _journalBase;
+    if (before != null && before.id == _document.id) {
+      if (before.updatedAtIso == _document.updatedAtIso) {
+        _document = _document.copyWith(
+          updatedAtIso: DateTime.parse(
+            before.updatedAtIso,
+          ).add(const Duration(microseconds: 1)).toIso8601String(),
+        );
+      }
+      try {
+        _storage.recordEdit(before, _document);
+        _journalBase = _document;
+      } on Object {
+        // Keep editing in memory and try the full save. The next journal
+        // entry will include everything since the last successful append.
+        saveFailed = true;
+        _statusMessage = 'Recovery write failed. Check storage and retry save.';
+      }
+    }
+    _armAutoSave();
   }
 
-  Future<bool> _flush({bool manual = false}) async {
+  void _cancelSaveTimers() {
+    _saveDeadline?.cancel();
+    _saveDeadline = null;
     _saveDebounce?.cancel();
+    _saveDebounce = null;
+  }
+
+  void _armAutoSave() {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 320), _autoSave);
+    // Continuous input can postpone the idle timer indefinitely.
+    _saveDeadline ??= Timer(const Duration(seconds: 2), _autoSave);
+  }
+
+  Future<void> _autoSave() async {
+    _cancelSaveTimers();
+    if (_autoWriteInFlight) {
+      // Coalesce a slow save's trailing edits. A manual flush or switch
+      // can still cancel this retry while the previous write drains.
+      _saveDebounce = Timer(const Duration(milliseconds: 320), _autoSave);
+      return;
+    }
+    _autoWriteInFlight = true;
+    try {
+      await _flush(autosave: true);
+    } finally {
+      _autoWriteInFlight = false;
+    }
+  }
+
+  Future<bool> _flush({bool manual = false, bool autosave = false}) async {
+    if (!autosave && splineCount >= 2) finishSpline();
+    if (!autosave && splineCount > 0) {
+      setStatus(
+        'Finish the spline with at least two points or cancel it before saving.',
+      );
+      return false;
+    }
+    _cancelSaveTimers();
     final current = ++_revision;
     final doc = _document;
     _isAutoSaving = true;
     _notify();
     try {
       final path = await _storage.save(doc);
+      if (!autosave) await saveView();
       if (_closed || current != _revision) return false;
+      _journalBase = doc;
       final previous = _savedNotebooks.where((n) => n.id != doc.id);
       _savedNotebooks = [
         NotebookSummary(
@@ -765,6 +1073,9 @@ class NotebookViewModel extends ChangeNotifier {
           updatedAtIso: doc.updatedAtIso,
           pageCount: doc.pages.length,
           filePath: path,
+          recovered: _savedNotebooks.any(
+            (item) => item.id == doc.id && item.recovered,
+          ),
           folderTag: doc.folderTag,
         ),
         ...previous,
@@ -789,6 +1100,7 @@ class NotebookViewModel extends ChangeNotifier {
 
   void _notify() {
     if (_closed) return;
+    _rememberView();
     if ((recording != null || external) && _lastFrame != currentPage) {
       _lastFrame = currentPage;
       _frameTimer ??= Timer(const Duration(milliseconds: 250), () {
@@ -806,6 +1118,7 @@ class NotebookViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_viewTimer != null) unawaited(saveView());
     _closed = true;
     _frameTimer?.cancel();
     if (microphone) {
@@ -817,9 +1130,12 @@ class NotebookViewModel extends ChangeNotifier {
       img?.dispose();
     }
     _holdSnapTimer?.cancel();
-    _saveDebounce?.cancel();
+    _cancelSaveTimers();
+    _storage.endEditing(_document.id);
     laser.dispose();
     autoSync.dispose();
+    _storage.onCommitted = null;
+    protection?.dispose();
     _ocr.stopLanBridgeServer();
     super.dispose();
   }

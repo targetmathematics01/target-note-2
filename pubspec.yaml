@@ -1,7 +1,7 @@
 name: target_note_app
 description: "Target Note — Cross-platform GoodNotes-style Note, Geometry & Math/Text OCR App (Android, Windows, macOS)."
 publish_to: 'none'
-version: 2.1.11+16
+version: 2.1.15+23
 
 environment:
   sdk: ^3.11.4

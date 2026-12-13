@@ -80,7 +80,15 @@ extension NotebookShapes on NotebookViewModel {
         shapeTool == DrawingShape.auto;
   }
 
+  bool _finishBeforeToolChange() {
+    if (splineCount < 2) return true;
+    if (isDrawing) return false;
+    finishSpline();
+    return splineCount == 0;
+  }
+
   void setShapeTool(DrawingShape kind) {
+    if (!_finishBeforeToolChange()) return;
     _shape.tool = kind;
     setActiveTool(ActiveTool.shapes);
   }

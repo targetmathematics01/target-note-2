@@ -9,3 +9,9 @@ The following components retain their upstream licenses.
 - The [Surya OCR 2 weights](https://huggingface.co/datalab-to/surya-ocr-2) and their derivatives have [separate usage and output terms](MODEL-TERMS.md). The Myanmar conversions by pndaza are [MLX](https://huggingface.co/pndaza/surya-ocr-burmese-8bit-MLX) and [GGUF](https://huggingface.co/pndaza/surya-ocr-burmese-8bit-GGUF). The [Burmese handwriting adapter notice](licenses/Burmese-Handwriting-NOTICE.txt) identifies the data and changes. The model files are supplied with desktop releases, outside the source tree.
 - The equation recognition components include [UniMERNet](licenses/LICENSE-UniMERNet-Apache-2.0.txt) and, on macOS, [PP-FormulaNet](licenses/PP-FormulaNet-LICENSE.txt). Optional [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) weights use the [MLX community conversion](https://huggingface.co/mlx-community/GLM-OCR-4bit).
 - The Python runtimes ship their own package metadata and notices. See the runtime folders for the license texts covering Python, PDFium, ONNX Runtime and the other bundled components. The Android app does not bundle desktop OCR weights.
+
+## Android offline text
+
+[Tesseract4Android 4.8.0](https://github.com/adaptech-cz/Tesseract4Android/tree/4.8.0) includes the Tesseract and Leptonica Android bindings. See the [Apache 2.0 license](licenses/Tesseract4Android-Apache-2.0.txt). The unmodified English and Myanmar [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) models have their own [Apache 2.0 license](licenses/tessdata-fast-Apache-2.0.txt). The native library also uses Leptonica, libjpeg and libpng. See the accompanying notices.
+
+This software is based in part on the work of the Independent JPEG Group.

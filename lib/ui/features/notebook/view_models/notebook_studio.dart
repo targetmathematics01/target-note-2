@@ -66,6 +66,10 @@ extension NotebookStudio on NotebookViewModel {
                 doc.title,
                 doc.folderTag,
                 pg.title,
+                await _inkText(doc.id, pg),
+                ...pg.images.map(
+                  (im) => im.graph?['expression']?.toString() ?? '',
+                ),
                 ...pg.textBoxes.map((b) => b.text),
                 ...pg.tables.expand((t) => t.cells.expand((r) => r)),
               ].any((s) => s.toLowerCase().contains(term))) {
@@ -145,6 +149,11 @@ extension NotebookStudio on NotebookViewModel {
       throw const FileSystemException('Choose an existing sync folder.');
     }
     final src = _document;
+    if (await _storage.needsReview(src.id)) {
+      throw StateError(
+        'Recovered notebook. Review the cloud file in Auto Sync first.',
+      );
+    }
     final dir = await Directory(
       p.join(dest.path, 'Target Note sync'),
     ).create(recursive: true);

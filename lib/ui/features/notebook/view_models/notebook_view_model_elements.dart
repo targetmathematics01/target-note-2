@@ -214,7 +214,11 @@ extension NotebookViewModelElements on NotebookViewModel {
     await insertImageBytes(picked.bytes, at: at);
   }
 
-  Future<void> insertImageBytes(Uint8List bytes, {Offset? at}) async {
+  Future<void> insertImageBytes(
+    Uint8List bytes, {
+    Offset? at,
+    Map<String, dynamic>? graph,
+  }) async {
     if (!allowLayer('Images')) return;
     final ui.Image? decoded = await PageRasterizer.decodeAnnotation(
       base64Encode(bytes),
@@ -251,8 +255,10 @@ extension NotebookViewModelElements on NotebookViewModel {
         height: h,
       ),
       imageBase64: base64Encode(bytes),
+      graph: graph,
     );
     _selectedImageId = el.id;
+    if (!_finishBeforeToolChange()) return;
     if (usingShapes) _resetShapeSession();
     _activeTool = ActiveTool.image;
     _replaceCurrentPage(
@@ -452,6 +458,7 @@ extension NotebookViewModelElements on NotebookViewModel {
       return tb.copyWith(id: id, origin: tb.origin + offset);
     }).toList();
 
+    if (!_finishBeforeToolChange()) return;
     if (usingShapes) _resetShapeSession();
     if (_activeTool != ActiveTool.move) _activeTool = ActiveTool.lasso;
     _selectedStrokeIds = newStrokeIds;
@@ -558,6 +565,7 @@ extension NotebookViewModelElements on NotebookViewModel {
   void applyFavoritePenPreset(int index) {
     if (index < 0 || index >= _favoritePenPresets.length) return;
     final PenFavoritePreset p = _favoritePenPresets[index];
+    if (!_finishBeforeToolChange()) return;
     if (usingShapes) _resetShapeSession();
     _activeTool = ActiveTool.pen;
     _inkColorValue = p.colorValue;

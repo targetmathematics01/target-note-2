@@ -95,11 +95,7 @@ Future<void> showOcrChoiceDialog(BuildContext context, NotebookViewModel vm) {
                         const SizedBox(height: 10),
                         if (vm.ocrEngine == OcrEngineChoice.bundledOffline)
                           Text(
-                            vm.hasLocalOfflineOcr
-                                ? 'Offline Page OCR Runtime detected and ready.'
-                                : (Platform.isAndroid
-                                      ? 'Tip: On Android, connect to Desktop LAN Bridge or Gemini Cloud.'
-                                      : 'Offline Page OCR Runtime not found in bundle yet.'),
+                            Platform.isAndroid ? 'Offline English and Myanmar text. For LaTeX, use LAN or Gemini.' : vm.hasLocalOfflineOcr ? 'Offline Page OCR Runtime detected and ready.' : 'Offline Page OCR Runtime not found in bundle yet.',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: vm.hasLocalOfflineOcr

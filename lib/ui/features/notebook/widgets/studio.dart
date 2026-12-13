@@ -8,6 +8,8 @@ import '../../canvas/widgets/note_page_canvas.dart';
 import '../view_models/notebook_view_model.dart';
 import 'auto_sync_dialog.dart';
 import 'math_lab.dart';
+import 'storage_dialog.dart';
+import 'ink_search.dart';
 import 'page_thumbnail.dart';
 import 'color_picker_dialog.dart';
 
@@ -437,6 +439,7 @@ Future<void> showStudio(BuildContext context, NotebookViewModel vm) async {
                       Icons.cloud_sync_outlined,
                       selected: vm.autoSync.enabled,
                     ),
+                    item('storage', 'Storage & backup', Icons.storage_rounded),
                     item('search', 'Search all pages', Icons.manage_search),
                     item(
                       'mark',
@@ -447,7 +450,7 @@ Future<void> showStudio(BuildContext context, NotebookViewModel vm) async {
                     item('saveTemplate', 'Save template', Icons.post_add),
                     item('templates', 'My templates', Icons.copy),
                     item('versions', 'Version history', Icons.history),
-                    item('trash', 'Recently deleted', Icons.delete_outline),
+                    item('trash', 'Recycle Bin', Icons.delete_outline),
                     item(
                       'backup',
                       'Back up to folder',
@@ -487,6 +490,8 @@ Future<void> showStudio(BuildContext context, NotebookViewModel vm) async {
   if (op == null || !context.mounted) return;
   try {
     switch (op) {
+      case 'storage':
+        await showStorageDialog(context, vm);
       case 'graph':
       case 'construct':
       case '3d':
@@ -680,6 +685,9 @@ Future<void> _find(BuildContext context, NotebookViewModel vm) async {
       paths.add(parts.take(i).join('/'));
     }
   }
+  bool scanning = false, stop = false;
+  String? scanStatus;
+  List<List<Offset>>? ink;
   var results = vm.findPages('');
   Timer? debounce;
   final match = await showDialog<PageMatch>(
@@ -690,35 +698,102 @@ Future<void> _find(BuildContext context, NotebookViewModel vm) async {
           debounce?.cancel();
           if (ctx.mounted) {
             set(
-              () => results = vm.findPages(
-                term,
-                bookmarks: marked,
-                folder: folder,
-              ),
+              () => results = ink != null
+                  ? vm.searchByInk(ink!, folder: folder, bookmarks: marked)
+                  : vm.findPages(term, bookmarks: marked, folder: folder),
             );
           }
         }
 
         return AlertDialog(
           insetPadding: const EdgeInsets.all(12),
-          title: const Text('Search all pages'),
+          title: Row(
+            children: [
+              const Expanded(child: Text('Search all pages')),
+              IconButton(
+                tooltip: 'Find similar handwriting',
+                icon: const Icon(Icons.draw_outlined),
+                onPressed: () async {
+                  final query = await drawInkQuery(ctx);
+                  if (query == null || !ctx.mounted) return;
+                  ink = query;
+                  search();
+                },
+              ),
+              IconButton(
+                tooltip: scanning
+                    ? 'Stop indexing'
+                    : 'Index handwriting in this notebook offline',
+                icon: Icon(
+                  scanning
+                      ? Icons.stop_circle_outlined
+                      : Icons.document_scanner_outlined,
+                ),
+                onPressed: () async {
+                  if (scanning) {
+                    stop = true;
+                    return;
+                  }
+                  stop = false;
+                  set(() => scanning = true);
+                  try {
+                    final n = await vm.indexInk((i, total) {
+                      if (!ctx.mounted || stop) return false;
+                      set(
+                        () => scanStatus = 'Reading handwriting • $i / $total',
+                      );
+                      return true;
+                    });
+                    scanStatus =
+                        'Indexed $n page(s) on this device. Type to search.';
+                  } catch (_) {
+                    scanStatus =
+                        'Offline recognition incomplete. Use the pen icon to draw your search.';
+                  } finally {
+                    if (ctx.mounted) {
+                      set(() => scanning = false);
+                      search();
+                    }
+                  }
+                },
+              ),
+            ],
+          ),
           content: SizedBox(
             width: 540,
             height: 440,
             child: Column(
               children: [
-                TextField(
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    hintText: 'Titles, typed text, OCR or cells',
+                if (scanStatus != null)
+                  Text(
+                    scanStatus!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  onChanged: (v) {
-                    term = v;
-                    debounce?.cancel();
-                    debounce = Timer(const Duration(milliseconds: 300), search);
-                  },
-                  onSubmitted: (_) => search(),
-                ),
+                if (ink != null)
+                  InputChip(
+                    label: const Text('Handwriting matches'),
+                    onDeleted: () {
+                      ink = null;
+                      search();
+                    },
+                  )
+                else
+                  TextField(
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      hintText: 'Text, indexed ink, equations or cells',
+                    ),
+                    onChanged: (v) {
+                      term = v;
+                      debounce?.cancel();
+                      debounce = Timer(
+                        const Duration(milliseconds: 300),
+                        search,
+                      );
+                    },
+                    onSubmitted: (_) => search(),
+                  ),
                 Row(
                   children: [
                     Expanded(
@@ -759,6 +834,13 @@ Future<void> _find(BuildContext context, NotebookViewModel vm) async {
                     builder: (ctx, s) {
                       if (s.connectionState != ConnectionState.done) {
                         return const Center(child: CircularProgressIndicator());
+                      }
+                      if (s.hasError) {
+                        return const Center(
+                          child: Text(
+                            'Could not read all notebooks. Check storage.',
+                          ),
+                        );
                       }
                       if (!s.hasData || s.requireData.isEmpty) {
                         return const Center(child: Text('No matching pages'));
@@ -801,6 +883,9 @@ Future<void> _find(BuildContext context, NotebookViewModel vm) async {
   }
 }
 
+Future<void> showRecycleBin(BuildContext context, NotebookViewModel vm) =>
+    _library(context, vm, 'trash');
+
 Future<void> _library(
   BuildContext context,
   NotebookViewModel vm,
@@ -829,7 +914,7 @@ Future<void> _library(
             : templates
             ? 'Insert template'
             : kind == 'trash'
-            ? 'Recently deleted'
+            ? 'Recycle Bin'
             : 'Version history',
       ),
       content: SizedBox(
@@ -849,7 +934,9 @@ Future<void> _library(
                     );
                   }
                   return FutureBuilder<NotebookDocument>(
-                    future: f.readAsBytes().then(NoteStorageService.decode),
+                    future: f.readAsBytes().then(
+                      NoteStorageService.decodeAsync,
+                    ),
                     builder: (ctx, s) {
                       final time = f
                           .lastModifiedSync()
@@ -862,8 +949,13 @@ Future<void> _library(
                           s.data?.title ??
                               (s.hasError ? 'Unreadable file' : 'Reading…'),
                         ),
+                        trailing: kind == 'trash'
+                            ? const Icon(Icons.restore_from_trash)
+                            : null,
                         subtitle: Text(
-                          '$time\n${templates ? 'Add to this notebook' : 'Restore as a separate copy'}',
+                          kind == 'trash'
+                              ? '$time • ${s.data?.pages.length ?? 0} pages\nRestore notebook (as a copy if already present)'
+                              : '$time\n${templates ? 'Add to this notebook' : 'Restore as a separate copy'}',
                         ),
                         onTap: s.hasData ? () => Navigator.pop(ctx, f) : null,
                       );
@@ -886,6 +978,8 @@ Future<void> _library(
   if (chosen is File) {
     if (templates) {
       await vm.addTemplate(chosen);
+    } else if (kind == 'trash') {
+      await vm.restoreDeleted(chosen);
     } else {
       await vm.restoreCopy(chosen);
     }

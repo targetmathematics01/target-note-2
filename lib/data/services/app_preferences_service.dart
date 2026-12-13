@@ -31,18 +31,20 @@ class AppPreferencesService {
   }
 
   Future<void> _pending = Future<void>.value();
-  Future<void> save(Map<String, dynamic> prefs) =>
-      _pending = _pending.then((_) async {
-        try {
-          final File f = await _prefsFile();
-          final temp = File('${f.path}.tmp');
-          await temp.writeAsString(
-            const JsonEncoder.withIndent('  ').convert(prefs),
-            flush: true,
-          );
-          await temp.rename(f.path);
-        } on Object catch (_) {}
-      });
+  Future<void> save(Map<String, dynamic> prefs) {
+    final write = _pending.then((_) async {
+      final file = await _prefsFile();
+      final temp = File('${file.path}.tmp');
+      await temp.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(prefs),
+        flush: true,
+      );
+      await temp.rename(file.path);
+    });
+    // Report this write's error, but do not poison subsequent queued saves.
+    _pending = write.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return write;
+  }
 
   static Future<List<String>> localLanIpv4Addresses() async {
     final List<String> ips = <String>[];

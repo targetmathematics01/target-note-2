@@ -176,7 +176,9 @@ if ($env:TN_MODE -eq 'folder') {
 
   File _file(String key) {
     if (!folder) return File(path);
-    if (p.basename(key) != key || !key.toLowerCase().endsWith('.tmnotes')) {
+    if (p.basename(key) != key ||
+        (key != 'Target-Note-Tools.json' &&
+            !key.toLowerCase().endsWith('.tmnotes'))) {
       throw const FormatException('Invalid sync file name.');
     }
     return File(p.join(path, key));

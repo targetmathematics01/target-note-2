@@ -14,15 +14,39 @@ extension NotebookViewModelActions on NotebookViewModel {
   }
 
   Future<void> _adopt(NotebookDocument doc, {bool persist = true}) async {
+    final sourceId = _document.id;
     if (persist) await _storage.save(doc);
+    // Loading another book is asynchronous. A stroke may have landed on
+    // the old canvas after the initial flush. Drain it before resetting.
+    if (_closed || _document.id != sourceId) return;
+    if (isDrawing || canvasContact) {
+      setStatus('Finish drawing before switching notebooks.');
+      return;
+    }
+    if ((isAutoSaving || saveFailed || splineCount > 0) && !await _flush()) {
+      return;
+    }
+    if (_closed ||
+        isDrawing ||
+        canvasContact ||
+        isAutoSaving ||
+        saveFailed ||
+        splineCount > 0 ||
+        _document.id != sourceId) {
+      return;
+    }
     _document = doc;
     _resetDocumentState();
+    await saveView();
     autoSync.schedule(doc.id);
     _savedNotebooks = await _storage.listNotebooks();
     await _syncCurrentPageAnnotation();
-    _statusMessage = _savedNotebooks.any((s) => s.id == doc.id && s.recovered)
-        ? 'Recovered from backup. Save to restore.'
-        : 'Opened ${doc.title}';
+    if (recoveryPending ||
+        _savedNotebooks.any((s) => s.id == doc.id && s.recovered)) {
+      _showRecovery();
+    } else {
+      _statusMessage = 'Opened ${doc.title}';
+    }
     _notify();
   }
 
@@ -40,11 +64,18 @@ extension NotebookViewModelActions on NotebookViewModel {
   }
 
   Future<void> switchNotebook(String id) async {
-    if (!await _flush()) return;
+    if (id == _document.id || _openingNotebook) return;
+    _openingNotebook = true;
+    final sourceId = _document.id;
     try {
-      await _adopt(await _storage.load(id), persist: false);
+      if (!await _flush()) return;
+      final next = await _storage.load(id);
+      if (_closed || sourceId != _document.id) return;
+      await _adopt(next, persist: false);
     } catch (e) {
       setStatus('Open failed: $e');
+    } finally {
+      _openingNotebook = false;
     }
   }
 
@@ -83,6 +114,16 @@ extension NotebookViewModelActions on NotebookViewModel {
 
   Future<List<File>> listArchives(bool trash) =>
       _storage.archives(id: trash ? null : _document.id);
+  Future<void> restoreDeleted(File file) async {
+    if (!await _flush()) return;
+    try {
+      final restored = await _storage.restoreDeleted(file, _uuid.v4());
+      await _adopt(restored, persist: false);
+    } catch (e) {
+      setStatus('Restore failed: $e');
+    }
+  }
+
   Future<void> restoreCopy(File file) async {
     try {
       await importNotebookBytes(await file.readAsBytes(), asCopy: true);
@@ -122,7 +163,7 @@ extension NotebookViewModelActions on NotebookViewModel {
 
   Future<void> deleteSavedNotebook(String id) async {
     if (confirmDelete != null &&
-        !await confirmDelete!('Move notebook to Recently Deleted?')) {
+        !await confirmDelete!('Move notebook to Recycle Bin?')) {
       return;
     }
     if (!await _flush()) return;
@@ -139,7 +180,7 @@ extension NotebookViewModelActions on NotebookViewModel {
           );
         }
       }
-      setStatus('Moved to Recently Deleted');
+      setStatus('Moved to Recycle Bin');
     } catch (e) {
       setStatus('Delete failed: $e');
     }
@@ -153,15 +194,16 @@ extension NotebookViewModelActions on NotebookViewModel {
         target >= _document.pages.length) {
       return;
     }
-    final List<NotePage> pages = List<NotePage>.from(_document.pages);
     _rememberDocument();
+    final active = currentPage.id;
+    final List<NotePage> pages = List<NotePage>.from(_document.pages);
     final NotePage moved = pages.removeAt(index);
     pages.insert(target, moved);
     _document = _document.copyWith(
       pages: pages,
       updatedAtIso: DateTime.now().toIso8601String(),
     );
-    _currentPageIndex = target;
+    _currentPageIndex = pages.indexWhere((page) => page.id == active);
     clearSelection(notify: false);
     unawaited(_syncCurrentPageAnnotation());
     _scheduleAutoSave();
@@ -171,8 +213,8 @@ extension NotebookViewModelActions on NotebookViewModel {
   void renamePage(int index, String newTitle) {
     final String trimmed = newTitle.trim();
     if (trimmed.isEmpty || index < 0 || index >= _document.pages.length) return;
-    final List<NotePage> pages = List<NotePage>.from(_document.pages);
     _rememberDocument();
+    final List<NotePage> pages = List<NotePage>.from(_document.pages);
     pages[index] = pages[index].copyWith(title: trimmed);
     _document = _document.copyWith(
       pages: pages,
@@ -300,6 +342,7 @@ extension NotebookViewModelActions on NotebookViewModel {
 
   void selectPage(int index) {
     if (index < 0 || index >= _document.pages.length) return;
+    if (splineCount >= 2) finishSpline();
     _currentPageIndex = index;
     clearSelection(notify: false);
     unawaited(_syncCurrentPageAnnotation());
@@ -337,8 +380,8 @@ extension NotebookViewModelActions on NotebookViewModel {
   }
 
   void duplicateCurrentPage() {
-    final NotePage src = currentPage;
     _rememberDocument();
+    final NotePage src = currentPage;
     final NotePage copy = src.copyWith(
       id: _uuid.v4(),
       title: '${src.title} (Copy)',
@@ -358,9 +401,15 @@ extension NotebookViewModelActions on NotebookViewModel {
 
   Future<void> deletePage(int index) async {
     if (index < 0 || index >= _document.pages.length) return;
+    final book = _document.id;
+    final deleting = _document.pages[index].id;
     if (confirmDelete != null && !await confirmDelete!('Delete this page?')) {
       return;
     }
+    if (_document.id != book) return;
+    index = _document.pages.indexWhere((page) => page.id == deleting);
+    if (index < 0) return;
+    final active = currentPage.id;
     _rememberDocument();
     if (_document.pages.length == 1) {
       _replaceCurrentPage(
@@ -384,7 +433,9 @@ extension NotebookViewModelActions on NotebookViewModel {
       pages: pages,
       updatedAtIso: DateTime.now().toIso8601String(),
     );
-    _currentPageIndex = _currentPageIndex.clamp(0, pages.length - 1);
+    _currentPageIndex = active == deleting
+        ? index.clamp(0, pages.length - 1)
+        : pages.indexWhere((page) => page.id == active);
     clearSelection(notify: false);
     unawaited(_syncCurrentPageAnnotation());
     _scheduleAutoSave();
@@ -397,13 +448,30 @@ extension NotebookViewModelActions on NotebookViewModel {
     if (canRedo) _restoreHistory(_redo, _undo);
   }
 
-  void _restoreHistory(
-    List<(List<NotePage>, int)> from,
-    List<(List<NotePage>, int)> to,
-  ) {
-    if (from.isEmpty) return;
-    to.add((_document.pages, currentPageIndex));
-    final (pages, index) = from.removeLast();
+  void _restoreHistory(List<_Edit> from, List<_Edit> to) {
+    final at = _historyIndex(from);
+    if (at < 0) return;
+    final step = from.removeAt(at);
+    to.add(
+      _snapshot(
+        step.document != null,
+        affected: step.affected,
+        focus: step.page.id,
+      ),
+    );
+    final index = step.document == null ? currentPageIndex : step.index;
+    final live = {for (final page in _document.pages) page.id: page};
+    // Structural history owns ordering, additions, deletions and pages it
+    // modified. Never replay old content for an unrelated page.
+    final pages = step.document == null
+        ? (List.of(_document.pages)..[index] = step.page)
+        : [
+            for (final page in step.document!)
+              if (step.affected!.contains(page.id))
+                page
+              else
+                live[page.id] ?? page,
+          ];
     final fit =
         currentPage.id != pages[index].id ||
         currentPage.edgeToEdge != pages[index].edgeToEdge ||
@@ -462,10 +530,7 @@ extension NotebookViewModelActions on NotebookViewModel {
 
   // ------------------------ Tool, Style & Geometry Setters ------------------------
   void setActiveTool(ActiveTool tool) {
-    // A switch to the pointer should leave the new path ready to move.
-    if (tool == ActiveTool.move && splineCount >= 2 && !isDrawing) {
-      finishSpline();
-    }
+    if (!_finishBeforeToolChange()) return;
     if (usingShapes) {
       _resetShapeSession();
     } else if (_activePointerId != null) {
@@ -549,8 +614,8 @@ extension NotebookViewModelActions on NotebookViewModel {
         recordUndo: true,
       );
     } else {
-      final List<NotePage> pages = List<NotePage>.from(_document.pages);
       _rememberDocument();
+      final List<NotePage> pages = List<NotePage>.from(_document.pages);
       pages[index] = target.copyWith(clearAnnotationImage: true);
       _document = _document.copyWith(
         pages: pages,

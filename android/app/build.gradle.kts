@@ -50,10 +50,15 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("v2Release")
+            proguardFiles("proguard-rules.pro")
         }
     }
 }
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation(files("libs/tesseract4android-4.8.0.aar"))
 }

@@ -49,9 +49,13 @@ class NativeMenuBridge {
     _channel.setMethodCallHandler((MethodCall call) async {
       if (call.method == 'prepareClose') {
         if (viewModel.recording != null) await viewModel.stopRecording();
-        if (viewModel.isAutoSaving || viewModel.saveFailed) {
+        if (viewModel.isAutoSaving ||
+            viewModel.saveFailed ||
+            viewModel.splineCount >= 2) {
           await viewModel.saveNow();
         }
+        await viewModel.saveView();
+        await viewModel.protection?.flush();
         await viewModel.autoSync.flush().timeout(
           const Duration(seconds: 4),
           onTimeout: () {},

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'studio.dart' show showRecycleBin;
 
 import '../../../../data/services/note_storage_service.dart';
 import '../view_models/notebook_view_model.dart';
@@ -166,7 +167,7 @@ Future<void> showNotebookLibraryDialog(
                                       ),
                                     ),
                                     subtitle: Text(
-                                      '${nb.folderTag} • ${nb.pageCount} page(s)',
+                                      '${nb.recovered ? 'Recovered • ' : ''}${nb.folderTag} • ${nb.pageCount} page(s)',
                                     ),
                                     onTap: () async {
                                       await vm.switchNotebook(nb.id);
@@ -204,6 +205,11 @@ Future<void> showNotebookLibraryDialog(
                   ),
                 ),
                 actions: <Widget>[
+                  TextButton.icon(
+                    onPressed: () => showRecycleBin(ctx, vm),
+                    icon: const Icon(Icons.restore_from_trash),
+                    label: const Text('Recycle Bin'),
+                  ),
                   TextButton.icon(
                     onPressed: () async {
                       await vm.createNewNotebook();

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'dart:math' as math;
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -219,12 +220,30 @@ class OcrService {
     Uint8List pngBytes,
     OcrRecognitionChoice choice,
   ) async {
+    if (Platform.isAndroid) {
+      if (choice == OcrRecognitionChoice.mathOnly) {
+        throw StateError(
+          'For LaTeX choose LAN or Gemini. Offline mode reads text.',
+        );
+      }
+      final text = await const MethodChannel(
+        'target_note/platform_files',
+      ).invokeMethod<String>('offlineText', {'bytes': pngBytes});
+      if (text == null || text.trim().isEmpty) {
+        throw StateError(
+          'No readable text. Try a closer crop or clearer handwriting.',
+        );
+      }
+      return OcrResult(
+        text: text.trim(),
+        isLatexMath: false,
+        engineLabel: 'On-device text • MY / EN',
+      );
+    }
     final OfflineOcrRuntime? rt = locateOfflineRuntime();
     if (rt == null) {
       throw StateError(
-        Platform.isAndroid
-            ? 'Android offline OCR requires Desktop LAN Bridge or Gemini Cloud.'
-            : 'Bundled Page OCR offline runtime was not found on this machine.',
+        'Bundled Page OCR offline runtime was not found on this machine.',
       );
     }
 

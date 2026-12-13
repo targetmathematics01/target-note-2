@@ -31,8 +31,15 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result -> handle(call, result) }
+        activeChannel=MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        NotebookJob.attach(activeChannel)
+        activeChannel.setMethodCallHandler { call, result -> handle(call, result) }
+    }
+
+    private lateinit var activeChannel:MethodChannel
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine){
+        if(::activeChannel.isInitialized) NotebookJob.detach(activeChannel)
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
@@ -84,6 +91,17 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 } catch(e:Exception){result.error("install",e.message,null)}
             }
+            "waitForSync" -> NotebookJob.whenFree(result)
+            "scheduleSync" -> try {
+                NotebookJob.schedule(this,call.argument<Boolean>("enabled")==true)
+                result.success(null)
+            } catch(e:Exception){result.error("schedule","Background jobs unavailable.",null)}
+            "backupNotebook" -> syncTask(result){
+                DeviceBackups.save(this,requireNotNull(call.argument<String>("id")),requireNotNull(call.argument<String>("hash")))
+                null
+            }
+            "backupUsage" -> syncTask(result){ DeviceBackups.usage(this) }
+            "offlineText" -> syncTask(result) { OfflineText.read(this, requireNotNull(call.argument<ByteArray>("bytes"))) }
             "getDocumentsPath" -> {
                 result.success(filesDir.absolutePath)
             }
@@ -199,6 +217,7 @@ class MainActivity : FlutterActivity() {
 
     private fun renderPdf(bytes: ByteArray, maxPages: Int, width: Int, start: Int): List<ByteArray> {
         val tmp = File.createTempFile("tnote_", ".pdf", cacheDir)
+        try {
         tmp.writeBytes(bytes)
         val out = mutableListOf<ByteArray>()
         ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
@@ -206,8 +225,8 @@ class MainActivity : FlutterActivity() {
                 val count = minOf(renderer.pageCount, start+maxPages)
                 for (i in start until count) {
                     renderer.openPage(i).use { page ->
-                        val scale = width.toFloat() / page.width
-                        val bmp = Bitmap.createBitmap(width, (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+                        val scale = minOf(width.toFloat() / page.width, 4096f / page.height)
+                        val bmp = Bitmap.createBitmap(maxOf(1,(page.width*scale).toInt()), maxOf(1,(page.height * scale).toInt()), Bitmap.Config.ARGB_8888)
                         bmp.eraseColor(Color.WHITE)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         val stream = ByteArrayOutputStream()
@@ -218,8 +237,8 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        tmp.delete()
         return out
+        } finally { tmp.delete() }
     }
 
     private fun syncTask(result: MethodChannel.Result, task: () -> Any?) {

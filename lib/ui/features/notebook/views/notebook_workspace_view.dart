@@ -124,8 +124,12 @@ class _NotebookWorkspaceViewState extends State<NotebookWorkspaceView>
   Future<AppExitResponse> didRequestAppExit() async {
     final vm = widget.viewModel;
     if (vm.recording != null) await vm.stopRecording();
-    if (vm.isAutoSaving || vm.saveFailed) await vm.saveNow();
+    if (vm.isAutoSaving || vm.saveFailed || vm.splineCount >= 2) {
+      await vm.saveNow();
+    }
     if (vm.saveFailed || vm.isAutoSaving) return AppExitResponse.cancel;
+    await vm.saveView();
+    await vm.protection?.flush();
     await vm.autoSync.flush().timeout(
       const Duration(seconds: 4),
       onTimeout: () {},
@@ -141,11 +145,14 @@ class _NotebookWorkspaceViewState extends State<NotebookWorkspaceView>
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      unawaited(widget.viewModel.saveView());
+      unawaited(widget.viewModel.protection?.flush());
       if (widget.viewModel.isAutoSaving || widget.viewModel.saveFailed) {
         unawaited(
-          widget.viewModel.saveNow().then(
-            (_) => widget.viewModel.autoSync.flush(),
-          ),
+          widget.viewModel.saveNow().then((_) async {
+            await widget.viewModel.protection?.flush();
+            await widget.viewModel.autoSync.flush();
+          }),
         );
       } else {
         unawaited(widget.viewModel.autoSync.flush());

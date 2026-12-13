@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import '../../../../domain/models/note_models.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../../domain/use_cases/function_plotter.dart';
 import '../view_models/notebook_view_model.dart';
@@ -33,8 +35,9 @@ typedef _Fn = double Function(double);
 Future<void> showMathLab(
   BuildContext context,
   NotebookViewModel vm,
-  String mode,
-) async {
+  String mode, {
+  NoteImageElement? editing,
+}) async {
   final graph = mode == 'graph', solid = mode == '3d';
   String shape = solid ? _solids.first : _figures.first;
   String expression = 'a*x^2+b*x+c\nx+1';
@@ -58,6 +61,33 @@ Future<void> showMathLab(
       markers = true,
       section = false,
       flip = false;
+  final saved = editing?.graph;
+  if (saved != null && graph) {
+    double number(String key, double fallback, double min, double max) {
+      final n = saved[key];
+      return n is num && n.isFinite ? n.clamp(min, max).toDouble() : fallback;
+    }
+
+    if (saved['expression'] is String &&
+        (saved['expression'] as String).length <= 200) {
+      expression = saved['expression'] as String;
+    }
+    a = number('a', a, -4, 4);
+    b = number('b', b, -4, 4);
+    c = number('c', c, -4, 4);
+    probe = number('probe', probe, -5, 5);
+    lo = number('lo', lo, -5, 5);
+    hi = number('hi', hi, -5, 5);
+    zoom = number('zoom', zoom, .5, 2);
+    xShift = number('xShift', xShift, -4, 4);
+    yShift = number('yShift', yShift, -4, 4);
+    if (saved['tangent'] is bool) tangent = saved['tangent'] as bool;
+    if (saved['normal'] is bool) normal = saved['normal'] as bool;
+    if (saved['area'] is bool) area = saved['area'] as bool;
+    if (saved['markers'] is bool) markers = saved['markers'] as bool;
+    if (saved['flip'] is bool) flip = saved['flip'] as bool;
+  }
+  final page = vm.currentPage.id;
   bool busy = false;
   await showDialog<void>(
     context: context,
@@ -312,7 +342,50 @@ Future<void> showMathLab(
                         );
                         image.dispose();
                         if (bytes != null && ctx.mounted) {
-                          await vm.insertImageBytes(bytes.buffer.asUint8List());
+                          final png = bytes.buffer.asUint8List();
+                          final spec = graph
+                              ? <String, dynamic>{
+                                  'v': 1,
+                                  'a': a,
+                                  'b': b,
+                                  'c': c,
+                                  'probe': probe,
+                                  'lo': lo,
+                                  'hi': hi,
+                                  'zoom': zoom,
+                                  'xShift': xShift,
+                                  'yShift': yShift,
+                                  'tangent': tangent,
+                                  'normal': normal,
+                                  'area': area,
+                                  'markers': markers,
+                                  'flip': flip,
+                                  'expression': expression,
+                                }
+                              : null;
+                          if (vm.currentPage.id != page ||
+                              !vm.allowLayer('Images')) {
+                            throw StateError(
+                              'Reopen the original page and unlock Images.',
+                            );
+                          }
+                          if (editing != null) {
+                            if (editing.locked ||
+                                !vm.currentPage.images.contains(editing)) {
+                              throw StateError(
+                                'The diagram has changed. Open it again.',
+                              );
+                            }
+                            vm.updateImage(
+                              editing.copyWith(
+                                imageBase64: base64Encode(png),
+                                graph: spec,
+                              ),
+                              recordUndo: true,
+                            );
+                          } else {
+                            await vm.insertImageBytes(png, graph: spec);
+                          }
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
                       } catch (e) {
@@ -320,7 +393,7 @@ Future<void> showMathLab(
                         if (ctx.mounted) set(() => busy = false);
                       }
                     },
-              child: const Text('Insert image'),
+              child: Text(editing == null ? 'Insert image' : 'Update graph'),
             ),
           ],
         );

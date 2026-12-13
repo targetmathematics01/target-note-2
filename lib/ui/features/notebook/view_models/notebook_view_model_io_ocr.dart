@@ -413,7 +413,7 @@ extension NotebookViewModelIoOcr on NotebookViewModel {
     OcrResult result, {
     bool replaceSelectedStrokes = false,
   }) {
-    if (!allowLayer('Text')) return;
+    if (!allowLayer('Text') || !_finishBeforeToolChange()) return;
     final Rect targetRect = _selectedStrokeIds.isNotEmpty
         ? lassoSelectionBounds
         : const Rect.fromLTWH(80, 120, 420, 96);
@@ -457,6 +457,22 @@ extension NotebookViewModelIoOcr on NotebookViewModel {
   }
 
   Future<Size> _detectPageSizeForPng(Uint8List pngBytes, Size fallback) async {
+    // PNG dimensions live in IHDR. Avoid allocating a second full image for every PDF page.
+    if (pngBytes.length >= 24 &&
+        pngBytes[0] == 137 &&
+        pngBytes[1] == 80 &&
+        pngBytes[2] == 78 &&
+        pngBytes[3] == 71) {
+      final header = ByteData.sublistView(pngBytes);
+      final w = header.getUint32(16), h = header.getUint32(20);
+      if (w > 0 && h > 0) {
+        return w <= h * 1.05
+            ? const Size(900, 1272)
+            : w / h > 1.55
+            ? const Size(1440, 810)
+            : const Size(1272, 900);
+      }
+    }
     final ui.Image? img = await PageRasterizer.decodeAnnotation(
       base64Encode(pngBytes),
     );
@@ -486,17 +502,26 @@ extension NotebookViewModelIoOcr on NotebookViewModel {
           return;
         }
         final imported = <NotePage>[];
+        final many = range.$2 - range.$1 > 200;
+        var bytesRead = 0;
         for (int index = range.$1; index < range.$2; index += 4) {
           setStatus('Importing ${index + 1} / ${range.$2}…');
           final batch = await _files.renderPdfPages(
             picked.bytes,
             startPage: index,
+            targetWidth: many ? 1200 : 1800,
             maxPages: math.min(4, range.$2 - index),
           );
           if (batch.length != math.min(4, range.$2 - index)) {
             throw StateError('Unreadable PDF page in batch ${index + 1}');
           }
           for (final png in batch) {
+            bytesRead += png.length;
+            if (bytesRead > (Platform.isAndroid ? 80 : 240) * 1024 * 1024) {
+              throw StateError(
+                'This scan is large. Import a smaller range of pages.',
+              );
+            }
             final size = await _detectPageSizeForPng(png, currentPage.pageSize);
             imported.add(
               NotePage(
@@ -587,7 +612,9 @@ extension NotebookViewModelIoOcr on NotebookViewModel {
   }
 
   Future<void> openNotebookFile() async {
-    if ((isAutoSaving || saveFailed) && !await _flush()) return;
+    if ((isAutoSaving || saveFailed || splineCount >= 2) && !await _flush()) {
+      return;
+    }
     final PickedFile? picked = await _files.pickFile(
       extensions: const <String>['tmnotes', 'json', 'pdf'],
     );

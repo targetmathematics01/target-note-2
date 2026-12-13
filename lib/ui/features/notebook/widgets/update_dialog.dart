@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../../../data/services/update_service.dart';
+import '../../../../data/services/platform_file_service.dart';
 import '../view_models/notebook_view_model.dart';
 
 Future<void> showUpdates(BuildContext context, NotebookViewModel vm) async {
@@ -72,6 +73,86 @@ Future<void> showUpdates(BuildContext context, NotebookViewModel vm) async {
                       onChanged: busy ? null : (v) => update(() => auto = v),
                       title: const Text('Check at launch'),
                     ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.restore),
+                      label: const Text('Roll back to previous version'),
+                      onPressed: busy
+                          ? null
+                          : () => run(() async {
+                              final ok = await showDialog<bool>(
+                                context: ctx,
+                                builder: (dialog) => AlertDialog(
+                                  title: const Text('Roll back Target Note?'),
+                                  scrollable: true,
+                                  content: Text(
+                                    Platform.isAndroid
+                                        ? 'Select the signed 2.1.11 recovery APK (build 24). Android will ask you to install it. Auto Sync stays paused in recovery mode. Do not uninstall the app.'
+                                        : 'Use a verified local backup or download version 2.1.11. Disconnect Auto Sync before running 2.1.11 because it does not recognize recovered files. Quit the app and replace it using the opened package.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dialog),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () =>
+                                          Navigator.pop(dialog, true),
+                                      child: const Text('Continue'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (ok != true) return;
+                              final library = await vm.localLibrary;
+                              if (Platform.isAndroid) {
+                                final chosen = await PlatformFileService()
+                                    .pickFile(extensions: const ['apk']);
+                                if (chosen == null) return;
+                                final apk = await UpdateRollback.stageAndroid(
+                                  chosen,
+                                  library,
+                                );
+                                await vm.prepareUpdate();
+                                await PlatformFileService.installUpdate(
+                                  apk.path,
+                                );
+                                status = 'Recovery package passed to Android.';
+                              } else {
+                                if (vm.autoSync.enabled) {
+                                  status =
+                                      'Disconnect Auto Sync before running the previous release.';
+                                  return;
+                                }
+                                final local = await UpdateRollback.latest(
+                                  library,
+                                );
+                                final previous = UpdateRollback.previous(
+                                  Platform.operatingSystem,
+                                );
+                                final package =
+                                    local ??
+                                    await UpdateService.download(previous, (v) {
+                                      if (ctx.mounted) {
+                                        update(() => progress = v);
+                                      }
+                                    });
+                                await vm.prepareUpdate();
+                                if (local != null) {
+                                  await Process.run(
+                                    Platform.isMacOS ? 'open' : 'explorer.exe',
+                                    [local.parent.path],
+                                  );
+                                } else {
+                                  await UpdateService.openInstaller(
+                                    package,
+                                    previous,
+                                  );
+                                }
+                                status =
+                                    'Quit Target Note and restore from ${package.path}';
+                              }
+                            }),
+                    ),
                     if (busy) LinearProgressIndicator(value: progress),
                     if (info != null) ...[
                       Text(
@@ -123,16 +204,8 @@ Future<void> showUpdates(BuildContext context, NotebookViewModel vm) async {
                             });
                             status = 'SHA-256 verified. ${file!.path}';
                           } else {
-                            await vm.saveNow();
-                            if (vm.saveFailed || vm.isAutoSaving) {
-                              status =
-                                  'Please save your notebook before opening the update.';
-                              return;
-                            }
-                            if (vm.recording != null) {
-                              status = 'Stop lesson recording first.';
-                              return;
-                            }
+                            final snapshot = await vm.prepareUpdate();
+                            status = 'Backup saved • ${snapshot.path}';
                             await UpdateService.openInstaller(file!, info!);
                           }
                         }),

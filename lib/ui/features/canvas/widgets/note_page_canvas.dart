@@ -101,6 +101,34 @@ class _NotePageCanvasState extends State<NotePageCanvas> {
         }
       }
     }
+    _rememberViewport(vm);
+  }
+
+  void _rememberViewport(NotebookViewModel vm) {
+    if (!_viewportSize.isEmpty) {
+      final center = _transformController.toScene(
+        _viewportSize.center(Offset.zero),
+      );
+      vm.recordViewport(
+        _currentScale,
+        center - _pageOrigin(vm),
+        fit: _fitOnResize && !_direct && !vm.zoomLocked,
+      );
+    }
+  }
+
+  Offset _pageOrigin(NotebookViewModel vm) {
+    if (vm.pageViewMode == PageViewMode.singlePage) {
+      return const Offset(_canvasPad, _canvasPad);
+    }
+    return Offset(
+      (_contentLogicalSize(vm).width - vm.currentPage.pageSize.width) / 2,
+      _canvasPad +
+          22 +
+          vm.document.pages
+              .take(vm.currentPageIndex)
+              .fold<double>(0, (sum, page) => sum + page.pageSize.height + 50),
+    );
   }
 
   Size _contentLogicalSize(NotebookViewModel vm) {
@@ -120,6 +148,19 @@ class _NotePageCanvasState extends State<NotePageCanvas> {
 
   void _applyFitPage(NotebookViewModel vm) {
     if (_viewportSize.isEmpty) return;
+    final saved = vm.takeViewport();
+    if (saved != null) {
+      _fitOnResize = false;
+      final target =
+          _viewportSize.center(Offset.zero) -
+          (saved.center + _pageOrigin(vm)) * saved.scale;
+      _transformController.apply(
+        Matrix4.identity()
+          ..translateByDouble(target.dx, target.dy, 0, 1)
+          ..scaleByDouble(saved.scale, saved.scale, saved.scale, 1),
+      );
+      return;
+    }
     // Re-centre a different sheet or a restored session at the locked scale.
     if (vm.zoomLocked) {
       _centerContentAtScale(vm, vm.zoomScale);
@@ -287,6 +328,16 @@ class _NotePageCanvasState extends State<NotePageCanvas> {
                 _applyFitPage(vm);
               }
             });
+          }
+          // Switching between equal fixed sheets leaves the matrix unchanged,
+          // so the controller will not emit a viewport notification.
+          if (_lastPageId != null &&
+              _lastPageId != page.id &&
+              !changedFormat &&
+              !refit &&
+              vm.pageViewMode == PageViewMode.singlePage &&
+              pending == _lastHandledZoomRevision) {
+            _rememberViewport(vm);
           }
           _lastPageId = page.id;
           _lastPageSize = page.pageSize;

@@ -5,6 +5,7 @@ import '../../../../domain/models/note_models.dart';
 import '../../../../domain/use_cases/resize.dart';
 import '../../notebook/view_models/notebook_view_model.dart';
 import '../../notebook/widgets/image_crop_dialog.dart';
+import '../../notebook/widgets/math_lab.dart';
 import '../../notebook/widgets/math_textbox_dialog.dart';
 import '../../notebook/widgets/notebook_dialogs.dart';
 import '../../notebook/widgets/notebook_ocr_dialog.dart';
@@ -279,6 +280,17 @@ class _SinglePageBoardState extends State<SinglePageBoard> {
                           onDuplicate: vm.duplicateImage,
                           onDelete: vm.deleteImage,
                           onCropRequested: (NoteImageElement el) async {
+                            if (el.graph != null) {
+                              if (!el.locked && vm.allowLayer('Images')) {
+                                await showMathLab(
+                                  context,
+                                  vm,
+                                  'graph',
+                                  editing: el,
+                                );
+                              }
+                              return;
+                            }
                             final NoteImageElement? cropped =
                                 await showImageCropDialog(context, el);
                             if (cropped != null) {

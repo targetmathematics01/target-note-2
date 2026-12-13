@@ -40,6 +40,76 @@ class _AutoSyncDialogState extends State<_AutoSyncDialog> {
   }
 
   Future<void> _review(SyncConflict conflict) async {
+    if (conflict.missingRemote && !conflict.recovery) {
+      final restore = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Restore to Cloud'),
+          content: Text(
+            'The linked file for “${conflict.local.title}” is missing. Check your drive first. Create a file from the ${conflict.local.pages.length} local pages? An existing file will never be overwritten.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Restore to Cloud'),
+            ),
+          ],
+        ),
+      );
+      if (restore == true && mounted) {
+        await _run(
+          () => widget.vm.autoSync.resolve(conflict, {'notebook': false}),
+        );
+      }
+      return;
+    }
+    if (conflict.recovery) {
+      String details(NotebookDocument doc) =>
+          '${doc.title} • ${doc.pages.length} pages\n${DateTime.parse(doc.updatedAtIso).toLocal().toString().split(".").first}';
+      final creating = conflict.missingRemote;
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            creating
+                ? 'Create sync file from backup?'
+                : 'Review recovered notebook',
+          ),
+          scrollable: true,
+          content: Text(
+            creating
+                ? 'No matching cloud notebook was found. Check your drive for a newer version before continuing. Create a new file using this recovered notebook?\n\n${details(conflict.local)}'
+                : 'Auto Sync is paused. Compare the whole notebook before resuming. The other version will be kept in History.\n\nThis device (recovered)\n${details(conflict.local)}\n\nCloud\n${details(conflict.remote)}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Decide later'),
+            ),
+            if (!creating)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Replace cloud with recovered file'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, !creating),
+              child: Text(
+                creating ? 'Create new sync file' : 'Use cloud version',
+              ),
+            ),
+          ],
+        ),
+      );
+      if (choice == null || !mounted) return;
+      await _run(
+        () => widget.vm.autoSync.resolve(conflict, {'notebook': choice}),
+      );
+      return;
+    }
     final choices = <String, bool>{};
     for (final id in conflict.pageIds) {
       if (!mounted) return;
@@ -114,7 +184,7 @@ class _AutoSyncDialogState extends State<_AutoSyncDialog> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
-                    'Choose the version to keep on both devices. Changes apply after you choose every page.',
+                    'Choose the version to keep on both devices. Replaced versions stay in History on this device.',
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -271,18 +341,67 @@ class _AutoSyncDialogState extends State<_AutoSyncDialog> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      sync.busy ? 'Syncing…' : sync.status,
+                      sync.busy
+                          ? 'Syncing…'
+                          : '${sync.stateLabel} • ${sync.status}',
                       style: TextStyle(
                         color: sync.failed
                             ? theme.colorScheme.error
                             : theme.colorScheme.primary,
                       ),
                     ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Sync toolbar, pens and colors'),
+                      subtitle: Text(
+                        sync.syncTools
+                            ? 'Settings folder • ${sync.toolFolderName}'
+                            : 'On first connection, existing settings in the folder replace these tools on this device.',
+                      ),
+                      value: sync.syncTools,
+                      onChanged: busy
+                          ? null
+                          : (value) => _run(() async {
+                              if (!value) return sync.setToolSync(null);
+                              final folder = target.folder
+                                  ? target
+                                  : await SyncLocation.pick(
+                                      SyncPick.folder,
+                                      'Tool settings',
+                                      provider,
+                                    );
+                              if (folder != null) {
+                                await sync.setToolSync(folder);
+                              }
+                            }),
+                    ),
+                    if (sync.toolConflict)
+                      Wrap(
+                        children: [
+                          for (final cloud in [true, false])
+                            TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => _run(
+                                      () => sync.resolveToolConflict(
+                                        useCloud: cloud,
+                                      ),
+                                    ),
+                              child: Text(
+                                cloud ? 'Use cloud tools' : 'Keep device tools',
+                              ),
+                            ),
+                        ],
+                      ),
                     for (final conflict in sync.conflicts)
                       FilledButton.tonalIcon(
                         icon: const Icon(Icons.compare_rounded),
                         label: Text(
-                          'Review pages • ${conflict.local.title}',
+                          conflict.recovery
+                              ? 'Review backup • ${conflict.local.title}'
+                              : conflict.missingRemote
+                              ? 'Restore to Cloud • ${conflict.local.title}'
+                              : 'Review pages • ${conflict.local.title}',
                           overflow: TextOverflow.ellipsis,
                         ),
                         onPressed: busy ? null : () => _review(conflict),

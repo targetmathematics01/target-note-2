@@ -10,10 +10,11 @@ import java.security.MessageDigest
 /** Only the file or tree explicitly granted through the system picker. */
 internal class SyncDocuments(private val resolver: ContentResolver) {
     companion object {
+        private const val toolsFile = "Target-Note-Tools.json"
         const val access = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }
 
-    private fun children(tree: Uri, stamps: MutableMap<String, String?>? = null): Map<String, Uri> {
+    private fun children(tree: Uri, stamps: MutableMap<String, String?>? = null, includeTools: Boolean = false): Map<String, Uri> {
         val uri = Documents.buildChildDocumentsUriUsingTree(tree, Documents.getTreeDocumentId(tree))
         val columns = arrayOf(Documents.Document.COLUMN_DOCUMENT_ID,
             Documents.Document.COLUMN_DISPLAY_NAME, Documents.Document.COLUMN_MIME_TYPE,
@@ -26,7 +27,7 @@ internal class SyncDocuments(private val resolver: ContentResolver) {
             check(it.extras.getString(Documents.EXTRA_ERROR) == null) { "Folder unavailable." }
             while (it.moveToNext()) {
                 val name = it.getString(1) ?: continue
-                if (!name.endsWith(".tmnotes", true) || it.getString(2) == Documents.Document.MIME_TYPE_DIR) continue
+                if ((!name.endsWith(".tmnotes", true) && !(includeTools && name == toolsFile)) || it.getString(2) == Documents.Document.MIME_TYPE_DIR) continue
                 check(name !in result) { "The folder contains duplicate file names." }
                 if (stamps != null) {
                     val time = it.getColumnIndex(Documents.Document.COLUMN_LAST_MODIFIED)
@@ -60,7 +61,7 @@ internal class SyncDocuments(private val resolver: ContentResolver) {
         }
         if (call.method == "listSyncFiles") return children(root).keys.toList()
         val name = requireNotNull(call.argument<String>("name"))
-        val file = if (folder) children(root)[name] else root
+        val file = if (folder) children(root, includeTools = name == toolsFile)[name] else root
         if (call.method == "readSyncFile") return file?.let { bytes(it) }
         require(call.method == "writeSyncFile")
         val data = requireNotNull(call.argument<ByteArray>("bytes"))
@@ -70,7 +71,7 @@ internal class SyncDocuments(private val resolver: ContentResolver) {
         }
         check(actual == expected) { "Document changed. Retrying later." }
         val destination = file ?: run {
-            require(folder && name.matches(Regex("[A-Za-z0-9_-]{1,128}\\.tmnotes")))
+            require(folder && (name == toolsFile || name.matches(Regex("[A-Za-z0-9_-]{1,128}\\.tmnotes"))))
             val parent = Documents.buildDocumentUriUsingTree(root, Documents.getTreeDocumentId(root))
             Documents.createDocument(resolver, parent, "application/octet-stream", name)
                 ?: error("Cannot create a notebook here.")

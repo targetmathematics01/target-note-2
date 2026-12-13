@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:target_note_app/data/services/app_preferences_service.dart';
@@ -33,6 +35,89 @@ void main() {
     return vm;
   }
 
+  testWidgets('real canvas restores pan and zoom when the app restarts', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1220, 820);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final temp = Directory.systemTemp.createTempSync('viewport');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    Future<NotebookViewModel> launch() async {
+      final vm = (await t.runAsync(() async {
+        final model = NotebookViewModel(
+          storageService: NoteStorageService(overrideRoot: temp),
+          preferencesService: AppPreferencesService(overrideDir: temp),
+        );
+        await model.initialize();
+        return model;
+      }))!;
+      await t.pumpWidget(TargetNoteApp(viewModel: vm));
+      await t.pump();
+      await t.pump();
+      await t.pump();
+      return vm;
+    }
+
+    final first = await launch();
+    first.addPage();
+    await t.pump();
+    await t.pump();
+    await t.pump();
+    first.setZoomScale(1.35);
+    await t.pump();
+    await t.pump();
+    await t.pump();
+    final sheet = first.currentPage.id;
+    final before = find.byKey(first.boundaryKeyForPage(sheet));
+    await t.sendEventToBinding(
+      PointerScrollEvent(
+        position: t.getRect(before).center,
+        scrollDelta: const Offset(42, 91),
+      ),
+    );
+    await t.pump();
+    await t.pump();
+    await t.pump();
+    final expected = t.getRect(before);
+    await t.runAsync(first.saveNow);
+    await t.pumpWidget(const SizedBox.shrink());
+    final reopened = await launch();
+    expect(reopened.currentPage.id, sheet);
+    expect(reopened.zoomScale, closeTo(1.35, .001));
+    final actual = t.getRect(find.byKey(reopened.boundaryKeyForPage(sheet)));
+    expect((actual.topLeft - expected.topLeft).distance, lessThan(.01));
+    await t.runAsync(reopened.saveView);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final modifier in [
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.controlLeft,
+  ]) {
+    testWidgets('$modifier + S commits an active spline once', (t) async {
+      final vm = await start(t, const Size(1200, 800));
+      vm.setShapeTool(DrawingShape.spline);
+      for (final point in [
+        const Offset(50, 60),
+        const Offset(110, 150),
+        const Offset(280, 65),
+      ]) {
+        vm.onCanvasPointerDown(1, point, .5);
+        vm.onCanvasPointerUp(1);
+      }
+      await t.pump();
+      expect(vm.splineCount, 3);
+      await t.sendKeyDownEvent(modifier);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await t.sendKeyUpEvent(modifier);
+      await t.pumpAndSettle();
+      expect(vm.splineCount, 0);
+      expect(vm.currentPage.strokes, hasLength(1));
+      expect(vm.statusMessage, startsWith('Saved'));
+    });
+  }
   for (final size in const [Size(390, 844), Size(1024, 726), Size(1380, 840)]) {
     testWidgets(
       'No layout drift with every tool, geometry overlay, save, or keyboard at $size',

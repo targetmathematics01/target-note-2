@@ -147,7 +147,7 @@ Toolbar ဒါမှမဟုတ် **More** ထဲက **Laser** ကို ရ�
 
 - **Open installer** မနှိပ်ခင် စာအုပ်သိမ်းပြီး recording ရပ်ပါ။ Installer မဖွင့်ခင် app က စာအုပ်နဲ့ preferences တွေကို အလိုအလျောက် backup ယူပေးပါတယ်။ Desktop မှာ လက်ရှိ app ကိုပါ ZIP အဖြစ် သိမ်းပါတယ်။ Disk နေရာလွတ် လိုပါတယ်။
 - ပြန်ပြောင်းချင်ရင် **Software updates → Roll back to previous version** ကို နှိပ်ပါ။ Mac နဲ့ Windows မှာ ဗားရှင်းဟောင်းကို မသုံးခင် Auto Sync ကို ဖြုတ်ထားပါ။ အရင် app ကို ဖြည်ပြီး လက်ရှိ app ပိတ်ကာ အစားထိုးပါ။ App ဖွင့်မရတော့ရင် **Documents/TargetNoteV2/Updates/Rollback** ထဲက ZIP ကို အသုံးပြုပါ။
-- Android မှာ ပေးထားတဲ့ **Target-Note-2.1.11-recovery-26.apk** ကို ရွေးပြီး Android က မေးတဲ့အခါ Install ကို နှိပ်ပါ။ လက်ရှိ app ကို uninstall မလုပ်ပါနဲ့။ Recovery mode မှာ Auto Sync အလိုအလျောက် မစတင်ပါ။ Build 22 သုံးပြီးရင် နောက်တစ်ကြိမ် ပုံမှန် update အတွက် build 21 နဲ့အထက် လိုပါတယ်။
+- Android မှာ ပေးထားတဲ့ **Target-Note-2.1.11-recovery-26.apk** ကို ရွေးပြီး Android က မေးတဲ့အခါ Install ကို နှိပ်ပါ။ လက်ရှိ app ကို uninstall မလုပ်ပါနဲ့။ Recovery mode မှာ Auto Sync အလိုအလျောက် မစတင်ပါ။ Recovery Build 26 ကို သွင်းပြီးရင် နောက်တစ်ကြိမ် ပုံမှန် update လုပ်ဖို့ Build 27 နဲ့အထက် လိုပါတယ်။
 
 ဗားရှင်း 2.1.11 ကစပြီး App ဖွင့်ချိန်မှာ update ရှိမရှိ အလိုအလျောက် စစ်ပါတယ်။ အသစ်ရှိရင် **ဗားရှင်းအသစ် ရပါပြီ** ဆိုတဲ့ အသိပေးချက် ပေါ်လာပါမယ်။ **Later** နဲ့ ယခုတစ်ကြိမ် ကျော်နိုင်ပါတယ်။ **Update** နှိပ်ရင် ဗားရှင်းနံပါတ်နဲ့ ပြောင်းလဲထားတာတွေကို ကြည့်နိုင်ပါတယ်။
 

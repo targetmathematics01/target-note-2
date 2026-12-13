@@ -86,7 +86,7 @@ Future<void> showUpdates(BuildContext context, NotebookViewModel vm) async {
                                   scrollable: true,
                                   content: Text(
                                     Platform.isAndroid
-                                        ? 'Select the signed 2.1.11 recovery APK (build 24). Android will ask you to install it. Auto Sync stays paused in recovery mode. Do not uninstall the app.'
+                                        ? 'Select the signed 2.1.11 recovery APK (build 26). Android will ask you to install it. Auto Sync stays paused in recovery mode. Do not uninstall the app.'
                                         : 'Use a verified local backup or download version 2.1.11. Disconnect Auto Sync before running 2.1.11 because it does not recognize recovered files. Quit the app and replace it using the opened package.',
                                   ),
                                   actions: [

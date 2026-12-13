@@ -2,6 +2,8 @@
 
 ## 2.1.15 မှာ အသစ်ပါဝင်တာများ
 
+Mac နဲ့ Windows က Build 23 ဖြစ်ပြီး Android က Offline OCR ပြင်ထားတဲ့ Build 25 ဖြစ်ပါတယ်။ Android အတွက် 25-Android.apk နဲ့ဆုံးတဲ့ဖိုင်ကို သုံးပါ။
+
 - **Teaching Studio → Storage & backup** မှာ စာအုပ်၊ History၊ သင်ခန်းစာမှတ်တမ်းနဲ့ Backup တွေ နေရာဘယ်လောက်ယူထားလဲ ကြည့်နိုင်ပါတယ်။ **Crash reports** မှာ app အမှားမှတ်တမ်းကို စက်ထဲမှာပဲ ဖတ်နိုင်ပါတယ်။
 - **Auto Backup** က ပြောင်းထားတဲ့ စာအုပ်တစ်အုပ်အတွက် နောက်ဆုံးနှစ်ကြိမ်ကို အလှည့်ကျသိမ်းပါတယ်။ Android 10 နဲ့အထက်မှာ **Downloads/Target Note Backups**၊ Mac နဲ့ Windows မှာ **Documents/Target Note Backups** ကိုသုံးပါတယ်။ ဖျက်မိရင် **Open backup** ကနေ နောက်ဆုံးရက်စွဲကို ရွေးပါ။ Android 7–9 မှာ **Back up to folder** ကို ကိုယ်တိုင်သုံးပါ။
 - Backup မှာ ဖျောက်ထားတဲ့ အဖြေတွေပါ ပါဝင်ပါတယ်။ Folder ဖတ်ခွင့်ရှိသူတိုင်း စာအုပ်ဖွင့်လို့ရပါတယ်။ နောက်ထပ် မသိမ်းချင်ရင် **Auto Backup** ကိုပိတ်ပါ။ App မဖျက်ခင် နောက်ဆုံးစာအုပ်ကို ဖွင့်စစ်ပါ။
@@ -14,7 +16,7 @@
 ## စဖွင့်ရန်
 
 1. Mac မှာ project ထဲက dist ဖိုင်တွဲကိုဖွင့်ပြီး Target Note 2.app ကို ဖွင့်ပါ။ Apple Silicon နဲ့ macOS 13 အထက်အတွက် ထုတ်ထားပါတယ်။
-2. Android မှာ **Target-Note-2.1.15-23-Android.apk** ကို အသုံးပြုနိုင်ပါတယ်။ Android 7.0 အထက် လိုပါတယ်။
+2. Android မှာ **Target-Note-2.1.15-25-Android.apk** ကို အသုံးပြုနိုင်ပါတယ်။ Android 7.0 အထက် လိုပါတယ်။
 3. Windows 10/11 x64 မှာ ZIP ဖိုင်ကို **Extract All** နဲ့ ဖြည်ပါ။ **Target-Note-Windows** ဖိုင်တွဲထဲက **target_note_app.exe** ကို ဖွင့်ပါ။ Offline OCR နဲ့ PDF အတွက် ဖိုင်တွဲတစ်ခုလုံးကို အတူထားပါ။ OCR ရလဒ်ကို အသုံးမပြုခင် မူရင်းနဲ့ ပြန်တိုက်စစ်ပါ။
 4. V2 မှာ စာအုပ်တွေကို သီးခြားသိမ်းပါတယ်။ အရင် app မှာ သိမ်းထားတဲ့ .tmnotes ဖိုင်ကို V2 ရဲ့ Open Notebook ကနေ ရွေးဖွင့်နိုင်ပါတယ်။ စာအုပ်တစ်အုပ်တည်းရဲ့ ဖိုင်အဟောင်းရှိရင် Open as copy ရွေးပြီး နှစ်အုပ်လုံး သိမ်းထားနိုင်ပါတယ်။
 
@@ -145,7 +147,7 @@ Toolbar ဒါမှမဟုတ် **More** ထဲက **Laser** ကို ရ�
 
 - **Open installer** မနှိပ်ခင် စာအုပ်သိမ်းပြီး recording ရပ်ပါ။ Installer မဖွင့်ခင် app က စာအုပ်နဲ့ preferences တွေကို အလိုအလျောက် backup ယူပေးပါတယ်။ Desktop မှာ လက်ရှိ app ကိုပါ ZIP အဖြစ် သိမ်းပါတယ်။ Disk နေရာလွတ် လိုပါတယ်။
 - ပြန်ပြောင်းချင်ရင် **Software updates → Roll back to previous version** ကို နှိပ်ပါ။ Mac နဲ့ Windows မှာ ဗားရှင်းဟောင်းကို မသုံးခင် Auto Sync ကို ဖြုတ်ထားပါ။ အရင် app ကို ဖြည်ပြီး လက်ရှိ app ပိတ်ကာ အစားထိုးပါ။ App ဖွင့်မရတော့ရင် **Documents/TargetNoteV2/Updates/Rollback** ထဲက ZIP ကို အသုံးပြုပါ။
-- Android မှာ ပေးထားတဲ့ **Target-Note-2.1.11-recovery-24.apk** ကို ရွေးပြီး Android က မေးတဲ့အခါ Install ကို နှိပ်ပါ။ လက်ရှိ app ကို uninstall မလုပ်ပါနဲ့။ Recovery mode မှာ Auto Sync အလိုအလျောက် မစတင်ပါ။ Build 22 သုံးပြီးရင် နောက်တစ်ကြိမ် ပုံမှန် update အတွက် build 21 နဲ့အထက် လိုပါတယ်။
+- Android မှာ ပေးထားတဲ့ **Target-Note-2.1.11-recovery-26.apk** ကို ရွေးပြီး Android က မေးတဲ့အခါ Install ကို နှိပ်ပါ။ လက်ရှိ app ကို uninstall မလုပ်ပါနဲ့။ Recovery mode မှာ Auto Sync အလိုအလျောက် မစတင်ပါ။ Build 22 သုံးပြီးရင် နောက်တစ်ကြိမ် ပုံမှန် update အတွက် build 21 နဲ့အထက် လိုပါတယ်။
 
 ဗားရှင်း 2.1.11 ကစပြီး App ဖွင့်ချိန်မှာ update ရှိမရှိ အလိုအလျောက် စစ်ပါတယ်။ အသစ်ရှိရင် **ဗားရှင်းအသစ် ရပါပြီ** ဆိုတဲ့ အသိပေးချက် ပေါ်လာပါမယ်။ **Later** နဲ့ ယခုတစ်ကြိမ် ကျော်နိုင်ပါတယ်။ **Update** နှိပ်ရင် ဗားရှင်းနံပါတ်နဲ့ ပြောင်းလဲထားတာတွေကို ကြည့်နိုင်ပါတယ်။
 

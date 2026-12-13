@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:target_note_app/data/services/local_protection.dart';
+import 'package:target_note_app/data/services/app_preferences_service.dart';
 import 'package:target_note_app/data/services/note_storage_service.dart';
 import 'package:target_note_app/data/services/notebook_sync.dart';
 import 'package:target_note_app/data/services/sync_location.dart';
@@ -212,7 +213,10 @@ void main() {
   testWidgets('Reopen equation and update in place without moving the image', (
     t,
   ) async {
-    final vm = NotebookViewModel(storageService: storage);
+    final vm = NotebookViewModel(
+      storageService: storage,
+      preferencesService: AppPreferencesService(overrideDir: tmp),
+    );
 
     const im = NoteImageElement(
       id: 'g',
@@ -253,15 +257,19 @@ void main() {
             find.widgetWithText(FilledButton, 'Update graph'),
           )
           .onPressed!();
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final clock = Stopwatch()..start();
+      while (vm.currentPage.images.first.graph?['expression'] != 'x^3' &&
+          clock.elapsed.inSeconds < 6) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
     });
     await t.pumpAndSettle();
     expect(vm.currentPage.images, hasLength(1));
     expect(vm.currentPage.images.first.graph?['expression'], 'x^3');
     expect(vm.currentPage.images.first.rect, entry.rect);
-    vm.undo();
-    expect(vm.currentPage.images.first.graph?['expression'], 'x^2');
     await t.runAsync(() async {
+      vm.undo();
+      expect(vm.currentPage.images.first.graph?['expression'], 'x^2');
       await vm.saveNow();
       vm.dispose();
     });

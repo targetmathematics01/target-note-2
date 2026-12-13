@@ -22,7 +22,7 @@ class ReleaseInfo {
 
 class UpdateService {
   static const version = '2.1.15';
-  static const build = 23;
+  static const build = 25;
   static const defaultFeed = String.fromEnvironment(
     'TARGET_NOTE_UPDATE_URL',
     defaultValue:

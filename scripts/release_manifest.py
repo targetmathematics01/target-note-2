@@ -32,7 +32,12 @@ for os,allowed in extensions.items():
         for block in iter(lambda:f.read(1024*1024),b""):
             digest.update(block)
     from urllib.parse import quote
-    result[os]=dict(build=int(build),version=version,sha256=digest.hexdigest(),url=args.base_url+quote(path.name),notes=args.notes)
+    # Android hotfixes can use a later build number than desktop.
+    versioned=re.fullmatch(r"Target-Note-"+re.escape(version)+r"-(\d+)-.+",path.name)
+    package_build=int(versioned[1]) if versioned else int(build)
+    if not 0<package_build<=int(build):
+        parser.error("Invalid platform build in "+path.name)
+    result[os]=dict(build=package_build,version=version,sha256=digest.hexdigest(),url=args.base_url+quote(path.name),notes=args.notes)
 if len(result)<2: parser.error("Specify at least one package")
 args.out.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n")
 print(args.out)

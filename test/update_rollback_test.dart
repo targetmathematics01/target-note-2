@@ -44,7 +44,7 @@ void main() {
         throwsFormatException,
       );
       expect(
-        File('${library.path}/Updates/Recovery-24.apk').existsSync(),
+        File('${library.path}/Updates/Recovery-26.apk').existsSync(),
         false,
       );
     },

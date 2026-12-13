@@ -29,20 +29,20 @@ class UpdateRollback {
   static const recoveryDigest = String.fromEnvironment(
     'TARGET_NOTE_RECOVERY_SHA256',
     defaultValue:
-        'b0c0c270afe2beb83a0e63b9985a60bde480dc99ef992019fd925731730ba447',
+        '3de7ce0564e0c61626a2ed50d4a6f0b8192300653accd3ce25372dcad169fce6',
   );
 
   static Future<File> stageAndroid(PickedFile apk, Directory library) async {
     if (apk.extension != 'apk' ||
         sha256.convert(apk.bytes).toString() != recoveryDigest) {
       throw const FormatException(
-        'Choose the verified Target Note 2.1.11 recovery APK (build 24).',
+        'Choose the verified Target Note 2.1.11 recovery APK (build 26).',
       );
     }
     final updates = await Directory(
       p.join(library.path, 'Updates'),
     ).create(recursive: true);
-    final file = File(p.join(updates.path, 'Recovery-24.apk'));
+    final file = File(p.join(updates.path, 'Recovery-26.apk'));
     final tmp = await File(
       '${file.path}.part',
     ).writeAsBytes(apk.bytes, flush: true);

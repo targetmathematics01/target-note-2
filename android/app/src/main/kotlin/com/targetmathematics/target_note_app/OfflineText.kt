@@ -19,7 +19,7 @@ internal object OfflineText {
                 check(part.renameTo(model))
             }
         }
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
         BitmapFactory.decodeByteArray(png, 0, png.size, opts)
         require(opts.outWidth > 0 && opts.outHeight > 0)
         opts.inJustDecodeBounds = false

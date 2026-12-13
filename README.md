@@ -1,6 +1,6 @@
 # Target Note 2
 
-Flutter notebook for writing, mathematics, PDF annotation and classroom presentation. Version 2.1.15, build 23. See [လမ်းညွှန်](GUIDE-MM.md) for the Burmese quick start and [the update guide](UPDATER.md) for the release process.
+Flutter notebook for writing, mathematics, PDF annotation and classroom presentation. Version 2.1.15, Android build 25 and desktop build 23. The desktop source is tagged v2.1.15 and the Android fix is tagged v2.1.15-android. See [လမ်းညွှန်](GUIDE-MM.md) for the Burmese quick start and [the update guide](UPDATER.md) for the release process.
 
 ## Install and use
 
